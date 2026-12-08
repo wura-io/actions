@@ -103,4 +103,4 @@ jobs:
 | `upload_artifacts` | `'true'` | Upload raw JSON result and stderr as artifacts |
 | `rule` | `''` | Path to a custom rules JSON file |
 | `background` | `''` | Additional context for the reviewer |
-| `ocr_version` | `'latest'` | `@alibaba-group/open-code-review` npm version spec |
+| `ocr_version` | `'1.14.9'` | `@alibaba-group/open-code-review` npm version spec |

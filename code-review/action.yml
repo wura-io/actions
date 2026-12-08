@@ -58,7 +58,7 @@ inputs:
   ocr_version:
     description: npm version spec for @alibaba-group/open-code-review.
     required: false
-    default: 'latest'
+    default: '1.14.9'
   base_ref:
     description: Override base ref (auto-resolved for pull_request / issue_comment events).
     required: false
@@ -93,7 +93,7 @@ runs:
     - name: Resolve PR context for issue_comment triggers
       id: pr-context
       if: github.event_name == 'issue_comment' && (inputs.base_ref == '' || inputs.head_sha == '')
-      uses: actions/github-script@v7
+      uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9
       with:
         github-token: ${{ inputs.github_token }}
         script: |
@@ -108,7 +108,7 @@ runs:
 
     - name: Run OpenCodeReview
       id: ocr
-      uses: alibaba/open-code-review@main
+      uses: alibaba/open-code-review@90457245bcd4a0af3ad32856c8a4f03051c43e5f # v1.14.9
       with:
         llm_url: ${{ inputs.llm_url }}
         llm_auth_token: ${{ inputs.openai_api_key }}
