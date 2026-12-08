@@ -53,6 +53,9 @@ permissions:
 
 jobs:
   code-review:
+    permissions:
+      contents: write
+      pull-requests: write
     uses: wura-io/actions/.github/workflows/code-review.yml@main
     secrets: inherit
 ```
@@ -77,7 +80,7 @@ jobs:
 - **On-demand comment**:
   - `/open-code-review` (or `@open-code-review`) — runs a review (incremental/checkpointed).
   - `/open-code-review full` (or `@open-code-review full`) — forces a full `merge-base..head` review.
-- **Auto-resolving outdated threads**: Pass `resolve_outdated: 'report'` first to preview in logs, or `'true'` to resolve (note: `'true'` requires `contents: write` in the caller workflow's `permissions:`).
+- **Auto-resolving outdated threads**: Enabled by default. The calling job needs `contents: write` to resolve threads (not just `pull-requests: write`); grant it only to the review job, as above. Use `resolve_outdated: 'report'` to preview or `'false'` to disable. Only the bot's outdated threads without human replies or overlapping current findings are eligible; current threads still need review.
 - **Public repos / fork PRs**: Use `pull_request` for private org repos. If a public repo needs reviews on fork PRs, use `pull_request_target` and allow it in **Settings → Actions → Policies**.
 
 #### Option B: Composite Action
@@ -86,7 +89,7 @@ Use the composite action directly as a step inside an existing job:
 
 ```yaml
 permissions:
-  contents: read
+  contents: write
   pull-requests: write
 
 jobs:
@@ -115,7 +118,7 @@ jobs:
 | `full_review` | `'false'` | Force a full `merge-base..head` review even when `checkpoint_range` is enabled |
 | `route_severity_below` | `'low'` | Route findings at/below this severity to the PR summary (`critical`, `high`, `medium`, `low`, or `''`) |
 | `route_categories` | `''` | Comma-separated categories routed to the PR summary (e.g., `style,documentation`) |
-| `resolve_outdated` | `'false'` | Resolve outdated bot threads (`'false'`, `'report'`, `'true'`; `'true'` needs `contents: write`) |
+| `resolve_outdated` | `'true'` | Resolve eligible outdated bot threads (`'false'`, `'report'`, `'true'`; `'true'` needs `contents: write`) |
 | `max_tokens_budget` | `'3000000'` | Total token cap per run (`'0'` or `''` for unlimited) |
 | `stream_progress` | `'true'` | Stream live `[ocr]` progress to workflow logs |
 | `upload_artifacts` | `'true'` | Upload raw JSON result and stderr as artifacts |

@@ -67,7 +67,7 @@ on:
         description: "Resolve the action's own outdated inline threads ('false', 'report', or 'true' — 'true' requires contents: write)."
         type: string
         required: false
-        default: 'false'
+        default: 'true'
       max_tokens_budget:
         description: Total token cap per run (base-10 integer; empty or '0' means unlimited).
         type: string
