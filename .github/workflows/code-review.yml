@@ -4,15 +4,20 @@ on:
   workflow_call:
     inputs:
       model:
-        description: OpenAI model name.
+        description: OpenAI API model ID.
         type: string
         required: false
-        default: 'GPT-6.2 Sol'
+        default: 'gpt-6.2-sol'
       llm_url:
-        description: OpenAI-compatible chat completions endpoint URL.
+        description: OpenAI-compatible API base URL.
         type: string
         required: false
-        default: 'https://api.openai.com/v1/chat/completions'
+        default: 'https://api.openai.com/v1'
+      llm_protocol:
+        description: LLM API protocol (openai-responses, openai, or anthropic).
+        type: string
+        required: false
+        default: 'openai-responses'
       language:
         description: Review output language (e.g. English, Spanish).
         type: string
@@ -95,6 +100,7 @@ jobs:
           openai_api_key: ${{ secrets.OPENAI_API_KEY }}
           model: ${{ inputs.model }}
           llm_url: ${{ inputs.llm_url }}
+          llm_protocol: ${{ inputs.llm_protocol }}
           language: ${{ inputs.language }}
           effort: ${{ inputs.effort }}
           llm_reasoning_effort: ${{ inputs.llm_reasoning_effort }}

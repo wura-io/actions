@@ -61,7 +61,7 @@ jobs:
   code-review:
     uses: wura-io/actions/.github/workflows/code-review.yml@main
     with:
-      model: 'GPT-6.2 Sol'
+      model: 'gpt-6.2-sol'
       language: 'English'
       effort: 'medium'
     secrets: inherit
@@ -92,8 +92,9 @@ jobs:
 | Input | Default | Description |
 |-------|---------|-------------|
 | `openai_api_key` | *(required)* | OpenAI API key (composite action only; reusable workflow uses `secrets.OPENAI_API_KEY`) |
-| `model` | `GPT-6.2 Sol` | OpenAI model name |
-| `llm_url` | `https://api.openai.com/v1/chat/completions` | OpenAI-compatible chat completions endpoint |
+| `model` | `gpt-6.2-sol` | OpenAI API model ID |
+| `llm_url` | `https://api.openai.com/v1` | OpenAI-compatible API base URL |
+| `llm_protocol` | `openai-responses` | LLM protocol (`openai-responses`, `openai`, `anthropic`) |
 | `language` | `English` | Review output language |
 | `effort` | `''` | Review effort preset (`low`, `medium`, `high`) |
 | `llm_reasoning_effort` | `''` | Reasoning depth (`minimal`, `low`, `medium`, `high`, `max`) |

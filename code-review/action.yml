@@ -8,13 +8,17 @@ inputs:
     description: OpenAI API key (typically passed from Wura.io Org Secret OPENAI_API_KEY).
     required: true
   model:
-    description: OpenAI model name.
+    description: OpenAI API model ID.
     required: false
-    default: 'GPT-6.2 Sol'
+    default: 'gpt-6.2-sol'
   llm_url:
-    description: OpenAI-compatible chat completions endpoint URL.
+    description: OpenAI-compatible API base URL (OCR appends /responses or /chat/completions based on llm_protocol).
     required: false
-    default: 'https://api.openai.com/v1/chat/completions'
+    default: 'https://api.openai.com/v1'
+  llm_protocol:
+    description: LLM API protocol (openai-responses, openai, or anthropic).
+    required: false
+    default: 'openai-responses'
   language:
     description: Review output language (e.g. English, Spanish).
     required: false
@@ -109,7 +113,7 @@ runs:
         llm_url: ${{ inputs.llm_url }}
         llm_auth_token: ${{ inputs.openai_api_key }}
         llm_model: ${{ inputs.model }}
-        llm_protocol: 'openai'
+        llm_protocol: ${{ inputs.llm_protocol }}
         llm_use_anthropic: 'false'
         llm_extra_body: ${{ inputs.llm_extra_body }}
         llm_reasoning_effort: ${{ inputs.llm_reasoning_effort }}
