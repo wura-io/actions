@@ -1,0 +1,106 @@
+name: Code Review (Reusable)
+
+on:
+  workflow_call:
+    inputs:
+      model:
+        description: OpenAI model name.
+        type: string
+        required: false
+        default: 'GPT-6.2 Sol'
+      llm_url:
+        description: OpenAI-compatible chat completions endpoint URL.
+        type: string
+        required: false
+        default: 'https://api.openai.com/v1/chat/completions'
+      language:
+        description: Review output language (e.g. English, Spanish).
+        type: string
+        required: false
+        default: 'English'
+      effort:
+        description: Review effort preset (low, medium, high).
+        type: string
+        required: false
+        default: ''
+      llm_reasoning_effort:
+        description: Reasoning depth for OpenAI reasoning models (minimal, low, medium, high, max).
+        type: string
+        required: false
+        default: ''
+      sticky_summary:
+        description: Update an existing summary comment in place instead of posting a new one each run.
+        type: string
+        required: false
+        default: 'true'
+      incremental:
+        description: Only append inline comments that do not overlap existing bot review comments.
+        type: string
+        required: false
+        default: 'false'
+      upload_artifacts:
+        description: Upload raw JSON result and stderr as workflow artifacts ('true' or 'false').
+        type: string
+        required: false
+        default: 'true'
+      rule:
+        description: Path to a custom rules JSON file passed to ocr review --rule.
+        type: string
+        required: false
+        default: ''
+      background:
+        description: Additional review context passed to ocr review --background.
+        type: string
+        required: false
+        default: ''
+      ocr_version:
+        description: npm version spec for @alibaba-group/open-code-review.
+        type: string
+        required: false
+        default: 'latest'
+    secrets:
+      OPENAI_API_KEY:
+        description: "OpenAI API key (inherited automatically from Wura.io Org Secrets when using secrets: inherit)."
+        required: true
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  code-review:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    if: |
+      github.event_name == 'pull_request'
+      || github.event_name == 'pull_request_target'
+      || (
+        github.event_name == 'issue_comment'
+        && github.event.issue.pull_request
+        && github.event.comment.user.type != 'Bot'
+        && (
+          github.event.comment.author_association == 'MEMBER'
+          || github.event.comment.author_association == 'OWNER'
+          || github.event.comment.author_association == 'COLLABORATOR'
+        )
+        && (
+          startsWith(github.event.comment.body, '/open-code-review')
+          || startsWith(github.event.comment.body, '@open-code-review')
+        )
+      )
+    steps:
+      - name: Run Wura.io Code Review
+        uses: wura-io/actions/code-review@main
+        with:
+          openai_api_key: ${{ secrets.OPENAI_API_KEY }}
+          model: ${{ inputs.model }}
+          llm_url: ${{ inputs.llm_url }}
+          language: ${{ inputs.language }}
+          effort: ${{ inputs.effort }}
+          llm_reasoning_effort: ${{ inputs.llm_reasoning_effort }}
+          sticky_summary: ${{ inputs.sticky_summary }}
+          incremental: ${{ inputs.incremental }}
+          upload_artifacts: ${{ inputs.upload_artifacts }}
+          rule: ${{ inputs.rule }}
+          background: ${{ inputs.background }}
+          ocr_version: ${{ inputs.ocr_version }}
