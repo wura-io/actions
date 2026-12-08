@@ -424,6 +424,19 @@ runs:
         OUT_FILE="${SUMMARY_FILE:-${RUNNER_TEMP}/sast-summary.md}"
         mkdir -p "$(dirname "$OUT_FILE")"
 
+        reportable_sarif() {
+          local source="$1"
+          local dest="$2"
+          if [ -n "$source" ] && [ -s "$source" ]; then
+            # Keep the original SARIF artifact; only active results belong in the summary.
+            jq '(.runs[]?.results) |= map(select(any(.suppressions[]?; .status == null or .status == "accepted") | not))' "$source" > "$dest"
+            printf '%s' "$dest"
+          fi
+        }
+
+        SEMGREP_SARIF="$(reportable_sarif "${SEMGREP_SARIF:-}" "${RUNNER_TEMP}/semgrep-reportable.sarif")"
+        TRIVY_SARIF="$(reportable_sarif "${TRIVY_SARIF:-}" "${RUNNER_TEMP}/trivy-reportable.sarif")"
+
         render_sarif_table() {
           local sarif_path="$1"
           local max_rows=25
