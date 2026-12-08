@@ -6,15 +6,18 @@ Composite Actions and Reusable Workflows for common GitHub flows across the `wur
 
 ### Code Review (`code-review`)
 
-AI-powered PR code review powered by [OpenCodeReview](https://open-codereview.ai) (`alibaba/open-code-review`) and preconfigured for OpenAI using the `OPENAI_API_KEY` organization secret.
+AI-powered PR code review powered by [OpenCodeReview](https://open-codereview.ai) (`alibaba/open-code-review`) and preconfigured for OpenAI (`gpt-6.2-sol` over the Responses API, `PT-BR`, `medium` effort, incremental & checkpointed reviews).
 
 #### Prerequisites
 
-- `OPENAI_API_KEY` configured in **wura-io Organization Settings → Secrets and variables → Actions** and granted access to the target repository.
+- `OPENAI_API_KEY` configured in the repository's **Settings → Secrets and variables → Actions → Repository secrets** (or Org Secrets for public repos / paid plans):
+  ```bash
+  gh secret set OPENAI_API_KEY --repo wura-io/<repo>
+  ```
 
 #### Option A: Reusable Workflow (Recommended)
 
-Add `.github/workflows/code-review.yml` to any `wura-io` repository. Using `secrets: inherit` automatically forwards the `OPENAI_API_KEY` org secret.
+Add `.github/workflows/code-review.yml` to any `wura-io` repository. Using `secrets: inherit` automatically forwards `OPENAI_API_KEY`.
 
 ```yaml
 name: Code Review
@@ -54,7 +57,7 @@ jobs:
     secrets: inherit
 ```
 
-To override defaults (e.g., model, language, effort):
+To override defaults (e.g., model, language, effort, token budget):
 
 ```yaml
 jobs:
@@ -63,11 +66,19 @@ jobs:
     with:
       model: 'gpt-6.2-sol'
       language: 'English'
-      effort: 'medium'
+      effort: 'high'
+      max_tokens_budget: '5000000'
     secrets: inherit
 ```
 
-> **Note on public repos / fork PRs:** Use `pull_request` for private org repos. If a public repo needs reviews on fork PRs, use `pull_request_target` and allow it in **Settings → Actions → Policies**.
+#### Triggers & Commands
+
+- **Automatic**: Runs on PR `opened`, `synchronize`, and `reopened` (including Draft PRs). Bot-authored PRs (e.g., Dependabot) are skipped automatically.
+- **On-demand comment**:
+  - `/open-code-review` (or `@open-code-review`) — runs a review (incremental/checkpointed).
+  - `/open-code-review full` (or `@open-code-review full`) — forces a full `merge-base..head` review.
+- **Auto-resolving outdated threads**: Pass `resolve_outdated: 'report'` first to preview in logs, or `'true'` to resolve (note: `'true'` requires `contents: write` in the caller workflow's `permissions:`).
+- **Public repos / fork PRs**: Use `pull_request` for private org repos. If a public repo needs reviews on fork PRs, use `pull_request_target` and allow it in **Settings → Actions → Policies**.
 
 #### Option B: Composite Action
 
@@ -95,12 +106,19 @@ jobs:
 | `model` | `gpt-6.2-sol` | OpenAI API model ID |
 | `llm_url` | `https://api.openai.com/v1` | OpenAI-compatible API base URL |
 | `llm_protocol` | `openai-responses` | LLM protocol (`openai-responses`, `openai`, `anthropic`) |
-| `language` | `English` | Review output language |
-| `effort` | `''` | Review effort preset (`low`, `medium`, `high`) |
+| `language` | `PT-BR` | Review output language |
+| `effort` | `medium` | Review effort preset (`low`, `medium`, `high`) |
 | `llm_reasoning_effort` | `''` | Reasoning depth (`minimal`, `low`, `medium`, `high`, `max`) |
 | `sticky_summary` | `'true'` | Update existing summary comment in place |
-| `incremental` | `'false'` | Only post non-overlapping inline comments |
+| `incremental` | `'true'` | Only post non-overlapping inline comments |
+| `checkpoint_range` | `'true'` | Review only commits since the last recorded checkpoint |
+| `full_review` | `'false'` | Force a full `merge-base..head` review even when `checkpoint_range` is enabled |
+| `route_severity_below` | `'low'` | Route findings at/below this severity to the PR summary (`critical`, `high`, `medium`, `low`, or `''`) |
+| `route_categories` | `''` | Comma-separated categories routed to the PR summary (e.g., `style,documentation`) |
+| `resolve_outdated` | `'false'` | Resolve outdated bot threads (`'false'`, `'report'`, `'true'`; `'true'` needs `contents: write`) |
+| `max_tokens_budget` | `'3000000'` | Total token cap per run (`'0'` or `''` for unlimited) |
+| `stream_progress` | `'true'` | Stream live `[ocr]` progress to workflow logs |
 | `upload_artifacts` | `'true'` | Upload raw JSON result and stderr as artifacts |
-| `rule` | `''` | Path to a custom rules JSON file |
+| `rule` | `''` | Path to a custom rules JSON file (`.opencodereview/rule.json` in caller repos is loaded automatically) |
 | `background` | `''` | Additional context for the reviewer |
 | `ocr_version` | `'1.14.9'` | `@alibaba-group/open-code-review` npm version spec |

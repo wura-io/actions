@@ -5,7 +5,7 @@ description: >-
 
 inputs:
   openai_api_key:
-    description: OpenAI API key (typically passed from Wura.io Org Secret OPENAI_API_KEY).
+    description: OpenAI API key (typically passed from repository/org secret OPENAI_API_KEY).
     required: true
   model:
     description: OpenAI API model ID.
@@ -20,13 +20,13 @@ inputs:
     required: false
     default: 'openai-responses'
   language:
-    description: Review output language (e.g. English, Spanish).
+    description: Review output language (e.g. PT-BR, English).
     required: false
-    default: 'English'
+    default: 'PT-BR'
   effort:
-    description: Review effort preset (low, medium, high). Empty uses CLI default.
+    description: Review effort preset (low, medium, high).
     required: false
-    default: ''
+    default: 'medium'
   llm_reasoning_effort:
     description: Reasoning depth for OpenAI reasoning models (minimal, low, medium, high, max).
     required: false
@@ -42,7 +42,35 @@ inputs:
   incremental:
     description: Only append inline comments that do not overlap existing bot review comments.
     required: false
+    default: 'true'
+  checkpoint_range:
+    description: Review only commits since the last recorded checkpoint in the sticky summary comment.
+    required: false
+    default: 'true'
+  full_review:
+    description: Force a full merge-base..head review even when checkpoint_range is enabled.
+    required: false
     default: 'false'
+  route_severity_below:
+    description: Route findings at or below this severity from inline comments to the PR summary (critical, high, medium, low, or empty).
+    required: false
+    default: 'low'
+  route_categories:
+    description: Comma-separated categories routed from inline comments to the PR summary (e.g. style,documentation).
+    required: false
+    default: ''
+  resolve_outdated:
+    description: "Resolve the action's own outdated inline threads ('false', 'report', or 'true' — 'true' requires contents: write)."
+    required: false
+    default: 'false'
+  max_tokens_budget:
+    description: Total token cap per run (base-10 integer; empty or '0' means unlimited).
+    required: false
+    default: '3000000'
+  stream_progress:
+    description: Stream live [ocr] progress lines to the workflow log ('true' or 'false').
+    required: false
+    default: 'true'
   upload_artifacts:
     description: Upload raw JSON result and stderr as workflow artifacts ('true' or 'false').
     required: false
@@ -83,9 +111,21 @@ outputs:
   comments_inline:
     description: Number of inline comments successfully posted.
     value: ${{ steps.ocr.outputs.comments_inline }}
+  comments_skipped:
+    description: Number of inline comments skipped by incremental mode.
+    value: ${{ steps.ocr.outputs.comments_skipped }}
+  comments_routed:
+    description: Number of findings routed to the PR summary by severity/category policy.
+    value: ${{ steps.ocr.outputs.comments_routed }}
+  comments_resolved:
+    description: Number of outdated bot review threads resolved this run.
+    value: ${{ steps.ocr.outputs.comments_resolved }}
   summary_comment_url:
     description: URL of the posted/updated summary comment, if any.
     value: ${{ steps.ocr.outputs.summary_comment_url }}
+  range_summary:
+    description: Reviewed commit range and reason when checkpoint_range is enabled.
+    value: ${{ steps.ocr.outputs.range_summary }}
 
 runs:
   using: composite
@@ -121,6 +161,13 @@ runs:
         effort: ${{ inputs.effort }}
         sticky_summary: ${{ inputs.sticky_summary }}
         incremental: ${{ inputs.incremental }}
+        checkpoint_range: ${{ inputs.checkpoint_range }}
+        full_review: ${{ inputs.full_review }}
+        route_severity_below: ${{ inputs.route_severity_below }}
+        route_categories: ${{ inputs.route_categories }}
+        resolve_outdated: ${{ inputs.resolve_outdated }}
+        max_tokens_budget: ${{ inputs.max_tokens_budget }}
+        stream_progress: ${{ inputs.stream_progress }}
         upload_artifacts: ${{ inputs.upload_artifacts }}
         rule: ${{ inputs.rule }}
         background: ${{ inputs.background }}

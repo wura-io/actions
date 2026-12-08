@@ -19,15 +19,15 @@ on:
         required: false
         default: 'openai-responses'
       language:
-        description: Review output language (e.g. English, Spanish).
+        description: Review output language (e.g. PT-BR, English).
         type: string
         required: false
-        default: 'English'
+        default: 'PT-BR'
       effort:
         description: Review effort preset (low, medium, high).
         type: string
         required: false
-        default: ''
+        default: 'medium'
       llm_reasoning_effort:
         description: Reasoning depth for OpenAI reasoning models (minimal, low, medium, high, max).
         type: string
@@ -42,7 +42,42 @@ on:
         description: Only append inline comments that do not overlap existing bot review comments.
         type: string
         required: false
+        default: 'true'
+      checkpoint_range:
+        description: Review only commits since the last recorded checkpoint in the sticky summary comment.
+        type: string
+        required: false
+        default: 'true'
+      full_review:
+        description: Force a full merge-base..head review even when checkpoint_range is enabled.
+        type: string
+        required: false
         default: 'false'
+      route_severity_below:
+        description: Route findings at or below this severity from inline comments to the PR summary.
+        type: string
+        required: false
+        default: 'low'
+      route_categories:
+        description: Comma-separated categories routed from inline comments to the PR summary.
+        type: string
+        required: false
+        default: ''
+      resolve_outdated:
+        description: "Resolve the action's own outdated inline threads ('false', 'report', or 'true' — 'true' requires contents: write)."
+        type: string
+        required: false
+        default: 'false'
+      max_tokens_budget:
+        description: Total token cap per run (base-10 integer; empty or '0' means unlimited).
+        type: string
+        required: false
+        default: '3000000'
+      stream_progress:
+        description: Stream live [ocr] progress lines to the workflow log ('true' or 'false').
+        type: string
+        required: false
+        default: 'true'
       upload_artifacts:
         description: Upload raw JSON result and stderr as workflow artifacts ('true' or 'false').
         type: string
@@ -65,20 +100,18 @@ on:
         default: '1.14.9'
     secrets:
       OPENAI_API_KEY:
-        description: "OpenAI API key (inherited automatically from Wura.io Org Secrets when using secrets: inherit)."
+        description: "OpenAI API key (inherited automatically from repository/org secrets when using secrets: inherit)."
         required: true
-
-permissions:
-  contents: read
-  pull-requests: write
 
 jobs:
   code-review:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     if: |
-      github.event_name == 'pull_request'
-      || github.event_name == 'pull_request_target'
+      (
+        (github.event_name == 'pull_request' || github.event_name == 'pull_request_target')
+        && github.event.pull_request.user.type != 'Bot'
+      )
       || (
         github.event_name == 'issue_comment'
         && github.event.issue.pull_request
@@ -106,6 +139,25 @@ jobs:
           llm_reasoning_effort: ${{ inputs.llm_reasoning_effort }}
           sticky_summary: ${{ inputs.sticky_summary }}
           incremental: ${{ inputs.incremental }}
+          checkpoint_range: ${{ inputs.checkpoint_range }}
+          full_review: >-
+            ${{
+              (
+                inputs.full_review == 'true'
+                || (
+                  github.event_name == 'issue_comment'
+                  && (
+                    startsWith(github.event.comment.body, '/open-code-review full')
+                    || startsWith(github.event.comment.body, '@open-code-review full')
+                  )
+                )
+              ) && 'true' || 'false'
+            }}
+          route_severity_below: ${{ inputs.route_severity_below }}
+          route_categories: ${{ inputs.route_categories }}
+          resolve_outdated: ${{ inputs.resolve_outdated }}
+          max_tokens_budget: ${{ inputs.max_tokens_budget }}
+          stream_progress: ${{ inputs.stream_progress }}
           upload_artifacts: ${{ inputs.upload_artifacts }}
           rule: ${{ inputs.rule }}
           background: ${{ inputs.background }}
