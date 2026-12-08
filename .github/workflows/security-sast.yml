@@ -1,0 +1,384 @@
+name: Security Scan — SAST (Reusable)
+
+on:
+  workflow_call:
+    inputs:
+      enable_semgrep:
+        description: Run Semgrep SAST job ('true' or 'false').
+        type: string
+        required: false
+        default: 'true'
+      enable_trivy:
+        description: Run Trivy SCA / IaC / container vulnerability scan job ('true' or 'false').
+        type: string
+        required: false
+        default: 'true'
+      enable_trufflehog:
+        description: Run TruffleHog verified secret scan job ('true' or 'false').
+        type: string
+        required: false
+        default: 'true'
+      fail_on_findings:
+        description: Fail jobs when findings exceed configured thresholds ('true' or 'false').
+        type: string
+        required: false
+        default: 'true'
+      upload_sarif:
+        description: >-
+          Upload Semgrep and Trivy SARIF reports to GitHub Code Scanning
+          ('true' or 'false'; requires security-events: write and GHAS / Code
+          Security enabled on private repos).
+        type: string
+        required: false
+        default: 'false'
+      upload_artifacts:
+        description: Upload SARIF reports as workflow artifacts ('true' or 'false').
+        type: string
+        required: false
+        default: 'true'
+      comment_on_pr:
+        description: >-
+          Post or update a consolidated sticky PR comment with SAST findings
+          ('true' or 'false'; requires pull-requests: write).
+        type: string
+        required: false
+        default: 'true'
+      comment_header:
+        description: Sticky PR comment identifier used by wura-io/actions/pr-comment.
+        type: string
+        required: false
+        default: 'wura-security-sast'
+      pr_number:
+        description: Optional explicit PR number override for posting PR comments outside pull_request events.
+        type: string
+        required: false
+        default: ''
+
+      # Semgrep options
+      semgrep_config:
+        description: Comma- or space-separated Semgrep rulesets or local rule paths.
+        type: string
+        required: false
+        default: 'p/default,p/security-audit'
+      semgrep_severity:
+        description: Optional comma-separated Semgrep severities to include (e.g. 'ERROR').
+        type: string
+        required: false
+        default: ''
+      semgrep_diff_aware:
+        description: Only report new findings on pull_request events using --baseline-commit.
+        type: string
+        required: false
+        default: 'true'
+      semgrep_target:
+        description: Path within the repository for Semgrep to scan.
+        type: string
+        required: false
+        default: '.'
+      semgrep_extra_args:
+        description: Additional CLI flags passed to semgrep scan / semgrep ci.
+        type: string
+        required: false
+        default: ''
+      semgrep_version:
+        description: Semgrep Docker image tag (semgrep/semgrep:<version>).
+        type: string
+        required: false
+        default: '1.187.0'
+
+      # Trivy options
+      trivy_scan_type:
+        description: Trivy scan type ('fs', 'config', 'image', or 'repo').
+        type: string
+        required: false
+        default: 'fs'
+      trivy_scan_ref:
+        description: Target path (for fs/config/repo) or container image reference (for image).
+        type: string
+        required: false
+        default: '.'
+      trivy_scanners:
+        description: Comma-separated Trivy security scanners ('vuln,misconfig', 'vuln', 'misconfig', 'secret', 'license').
+        type: string
+        required: false
+        default: 'vuln,misconfig'
+      trivy_severity:
+        description: Comma-separated severities to report and enforce.
+        type: string
+        required: false
+        default: 'CRITICAL,HIGH'
+      trivy_ignore_unfixed:
+        description: Ignore vulnerabilities without an available fix ('true' or 'false').
+        type: string
+        required: false
+        default: 'true'
+      trivy_vuln_type:
+        description: Comma-separated vulnerability types ('os,library').
+        type: string
+        required: false
+        default: 'os,library'
+      trivy_skip_dirs:
+        description: Comma-separated directories for Trivy to skip.
+        type: string
+        required: false
+        default: ''
+      trivy_skip_files:
+        description: Comma-separated files for Trivy to skip.
+        type: string
+        required: false
+        default: ''
+      trivy_config:
+        description: Optional path to a trivy.yaml configuration file.
+        type: string
+        required: false
+        default: ''
+      trivy_ignores:
+        description: Optional comma-separated paths to .trivyignore file(s) or a .trivyignore.yaml file.
+        type: string
+        required: false
+        default: ''
+      trivy_version:
+        description: Trivy CLI version installed by aquasecurity/trivy-action.
+        type: string
+        required: false
+        default: 'v0.70.0'
+
+      # TruffleHog options
+      trufflehog_path:
+        description: Repository path for TruffleHog to scan.
+        type: string
+        required: false
+        default: './'
+      trufflehog_base:
+        description: Optional base ref override for TruffleHog.
+        type: string
+        required: false
+        default: ''
+      trufflehog_head:
+        description: Optional head ref override for TruffleHog.
+        type: string
+        required: false
+        default: ''
+      trufflehog_extra_args:
+        description: Extra CLI arguments passed to TruffleHog.
+        type: string
+        required: false
+        default: '--results=verified,unknown'
+      trufflehog_version:
+        description: TruffleHog Docker image tag (ghcr.io/trufflesecurity/trufflehog:<version>).
+        type: string
+        required: false
+        default: '3.100.1'
+    secrets:
+      SEMGREP_APP_TOKEN:
+        description: Optional Semgrep AppSec Platform token (runs standalone OSS semgrep scan when omitted).
+        required: false
+
+jobs:
+  semgrep:
+    name: Semgrep (SAST)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    if: inputs.enable_semgrep == 'true'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Run Semgrep SAST
+        uses: wura-io/actions/security-sast@main
+        with:
+          enable_semgrep: 'true'
+          enable_trivy: 'false'
+          enable_trufflehog: 'false'
+          fail_on_findings: ${{ inputs.fail_on_findings }}
+          upload_sarif: ${{ inputs.upload_sarif }}
+          upload_artifacts: ${{ inputs.upload_artifacts }}
+          comment_on_pr: 'false'
+          summary_file: ${{ runner.temp }}/sast-summary-semgrep.md
+          semgrep_config: ${{ inputs.semgrep_config }}
+          semgrep_severity: ${{ inputs.semgrep_severity }}
+          semgrep_diff_aware: ${{ inputs.semgrep_diff_aware }}
+          semgrep_target: ${{ inputs.semgrep_target }}
+          semgrep_extra_args: ${{ inputs.semgrep_extra_args }}
+          semgrep_version: ${{ inputs.semgrep_version }}
+          semgrep_app_token: ${{ secrets.SEMGREP_APP_TOKEN }}
+
+      - name: Upload Semgrep summary for PR comment
+        if: >-
+          always()
+          && inputs.comment_on_pr == 'true'
+          && (github.event_name == 'pull_request' || github.event_name == 'pull_request_target' || inputs.pr_number != '')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sast-summary-semgrep
+          path: ${{ runner.temp }}/sast-summary-semgrep.md
+          retention-days: 1
+          if-no-files-found: ignore
+
+  trivy:
+    name: Trivy (SCA & IaC)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    if: inputs.enable_trivy == 'true'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run Trivy scan
+        uses: wura-io/actions/security-sast@main
+        with:
+          enable_semgrep: 'false'
+          enable_trivy: 'true'
+          enable_trufflehog: 'false'
+          fail_on_findings: ${{ inputs.fail_on_findings }}
+          upload_sarif: ${{ inputs.upload_sarif }}
+          upload_artifacts: ${{ inputs.upload_artifacts }}
+          comment_on_pr: 'false'
+          summary_file: ${{ runner.temp }}/sast-summary-trivy.md
+          trivy_scan_type: ${{ inputs.trivy_scan_type }}
+          trivy_scan_ref: ${{ inputs.trivy_scan_ref }}
+          trivy_scanners: ${{ inputs.trivy_scanners }}
+          trivy_severity: ${{ inputs.trivy_severity }}
+          trivy_ignore_unfixed: ${{ inputs.trivy_ignore_unfixed }}
+          trivy_vuln_type: ${{ inputs.trivy_vuln_type }}
+          trivy_skip_dirs: ${{ inputs.trivy_skip_dirs }}
+          trivy_skip_files: ${{ inputs.trivy_skip_files }}
+          trivy_config: ${{ inputs.trivy_config }}
+          trivy_ignores: ${{ inputs.trivy_ignores }}
+          trivy_version: ${{ inputs.trivy_version }}
+
+      - name: Upload Trivy summary for PR comment
+        if: >-
+          always()
+          && inputs.comment_on_pr == 'true'
+          && (github.event_name == 'pull_request' || github.event_name == 'pull_request_target' || inputs.pr_number != '')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sast-summary-trivy
+          path: ${{ runner.temp }}/sast-summary-trivy.md
+          retention-days: 1
+          if-no-files-found: ignore
+
+  trufflehog:
+    name: TruffleHog (Secrets)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    if: inputs.enable_trufflehog == 'true'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Run TruffleHog secret scan
+        uses: wura-io/actions/security-sast@main
+        with:
+          enable_semgrep: 'false'
+          enable_trivy: 'false'
+          enable_trufflehog: 'true'
+          fail_on_findings: ${{ inputs.fail_on_findings }}
+          comment_on_pr: 'false'
+          summary_file: ${{ runner.temp }}/sast-summary-trufflehog.md
+          trufflehog_path: ${{ inputs.trufflehog_path }}
+          trufflehog_base: ${{ inputs.trufflehog_base }}
+          trufflehog_head: ${{ inputs.trufflehog_head }}
+          trufflehog_extra_args: ${{ inputs.trufflehog_extra_args }}
+          trufflehog_version: ${{ inputs.trufflehog_version }}
+
+      - name: Upload TruffleHog summary for PR comment
+        if: >-
+          always()
+          && inputs.comment_on_pr == 'true'
+          && (github.event_name == 'pull_request' || github.event_name == 'pull_request_target' || inputs.pr_number != '')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sast-summary-trufflehog
+          path: ${{ runner.temp }}/sast-summary-trufflehog.md
+          retention-days: 1
+          if-no-files-found: ignore
+
+  pr-comment:
+    name: SAST PR Summary
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [semgrep, trivy, trufflehog]
+    if: >-
+      always()
+      && inputs.comment_on_pr == 'true'
+      && (github.event_name == 'pull_request' || github.event_name == 'pull_request_target' || inputs.pr_number != '')
+    steps:
+      - name: Download scanner summaries
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: sast-summary-*
+          path: ${{ runner.temp }}/sast-summaries
+          merge-multiple: true
+
+      - name: Consolidate SAST summary
+        shell: bash
+        env:
+          SEMGREP_RESULT: ${{ needs.semgrep.result }}
+          TRIVY_RESULT: ${{ needs.trivy.result }}
+          TRUFFLEHOG_RESULT: ${{ needs.trufflehog.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+
+          SUMMARY_DIR="${RUNNER_TEMP}/sast-summaries"
+          OUT_FILE="${RUNNER_TEMP}/sast-consolidated.md"
+
+          extract_section() {
+            local file="$1"
+            if [ -f "$file" ]; then
+              awk '/^### /{found=1} /^---$/{found=0} found{print}' "$file"
+            fi
+          }
+
+          status_label() {
+            case "$1" in
+              success) echo "PASS" ;;
+              failure) echo "FAIL" ;;
+              skipped) echo "SKIPPED" ;;
+              cancelled) echo "CANCELLED" ;;
+              *) echo "$1" ;;
+            esac
+          }
+
+          {
+            printf '## Security Scan — SAST\n\n'
+            printf '| Scanner | Job Status |\n'
+            printf '|---------|------------|\n'
+            if [ "$SEMGREP_RESULT" != "skipped" ]; then
+              printf '| Semgrep (SAST) | %s |\n' "$(status_label "$SEMGREP_RESULT")"
+            fi
+            if [ "$TRIVY_RESULT" != "skipped" ]; then
+              printf '| Trivy (SCA & IaC) | %s |\n' "$(status_label "$TRIVY_RESULT")"
+            fi
+            if [ "$TRUFFLEHOG_RESULT" != "skipped" ]; then
+              printf '| TruffleHog (Secrets) | %s |\n' "$(status_label "$TRUFFLEHOG_RESULT")"
+            fi
+            printf '\n'
+
+            for name in semgrep trivy trufflehog; do
+              section="$(extract_section "${SUMMARY_DIR}/sast-summary-${name}.md")"
+              if [ -n "$section" ]; then
+                printf '%s\n\n' "$section"
+              fi
+            done
+
+            printf -- '---\n_Workflow run: [View logs & artifacts](%s)_\n' "$RUN_URL"
+          } > "$OUT_FILE"
+
+      - name: Post or update sticky PR comment
+        uses: wura-io/actions/pr-comment@main
+        with:
+          header: ${{ inputs.comment_header }}
+          path: ${{ runner.temp }}/sast-consolidated.md
+          pr_number: ${{ inputs.pr_number }}

@@ -1,0 +1,276 @@
+name: Wura.io Security Scan (DAST)
+description: >-
+  Dynamic Application Security Testing (DAST) against a live web application or
+  API endpoint powered by OWASP ZAP (baseline, full, or API scan).
+
+inputs:
+  target:
+    description: >-
+      Target URL of the web application (for baseline/full) or API definition
+      URL / local file path (for api, e.g. https://staging.example.com/openapi.json).
+    required: true
+  scan_type:
+    description: >-
+      ZAP scan mode: 'baseline' (passive spider + passive checks, safe for
+      staging/prod), 'full' (spider + active attacks, staging/ephemeral only),
+      or 'api' (OpenAPI/SOAP/GraphQL active scan).
+    required: false
+    default: 'baseline'
+  api_format:
+    description: API specification format when scan_type is 'api' ('openapi', 'soap', or 'graphql').
+    required: false
+    default: 'openapi'
+  rules_file_name:
+    description: Optional relative path in the repository to a ZAP rules TSV file (e.g. '.zap/rules.tsv').
+    required: false
+    default: ''
+  cmd_options:
+    description: Additional CLI options passed to ZAP (e.g. '-a', '-j', '-m 5').
+    required: false
+    default: ''
+  docker_name:
+    description: OWASP ZAP Docker image to execute.
+    required: false
+    default: 'ghcr.io/zaproxy/zaproxy:stable'
+  fail_action:
+    description: Fail the action when ZAP identifies alerts ('true' or 'false').
+    required: false
+    default: 'false'
+  allow_issue_writing:
+    description: >-
+      Create or update a GitHub issue with ZAP findings ('true' or 'false').
+      Requires 'issues: write' permission when enabled.
+    required: false
+    default: 'false'
+  issue_title:
+    description: Optional custom title for the GitHub issue created when allow_issue_writing is 'true'.
+    required: false
+    default: ''
+  artifact_name:
+    description: Name of the uploaded GitHub Actions artifact containing ZAP HTML/MD/JSON reports.
+    required: false
+    default: 'zap-dast-report'
+  comment_on_pr:
+    description: >-
+      Post or update a sticky Pull Request comment with ZAP DAST findings
+      ('true' or 'false'; requires pull-requests: write; auto-skipped on non-PR
+      events unless pr_number is set).
+    required: false
+    default: 'true'
+  comment_header:
+    description: Sticky PR comment identifier used by wura-io/actions/pr-comment.
+    required: false
+    default: 'wura-security-dast'
+  pr_number:
+    description: Optional explicit PR number override (useful when DAST runs post-deploy or via workflow_dispatch).
+    required: false
+    default: ''
+  auth_header:
+    description: Optional HTTP header name for authenticated scans (ZAP defaults to 'Authorization' when auth_header_value is set).
+    required: false
+    default: ''
+  auth_header_value:
+    description: Optional HTTP header value for authenticated scans (pass from GitHub Secrets).
+    required: false
+    default: ''
+  auth_header_site:
+    description: Optional hostname substring filter so ZAP only sends the auth header to matching hosts.
+    required: false
+    default: ''
+  github_token:
+    description: GitHub token used for PR comments and when allow_issue_writing is 'true'.
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  summary_path:
+    description: Path to the generated DAST Markdown summary report.
+    value: ${{ steps.summary.outputs.summary_path }}
+
+runs:
+  using: composite
+  steps:
+    - name: Validate DAST inputs
+      id: validate
+      shell: bash
+      env:
+        SCAN_TYPE: ${{ inputs.scan_type }}
+        API_FORMAT: ${{ inputs.api_format }}
+        TARGET: ${{ inputs.target }}
+      run: |
+        set -euo pipefail
+        if [ -z "$TARGET" ]; then
+          echo "::error::Input 'target' is required for DAST scans."
+          exit 1
+        fi
+        case "$SCAN_TYPE" in
+          baseline|full|api) ;;
+          *)
+            echo "::error::Invalid scan_type '${SCAN_TYPE}'. Must be one of: baseline, full, api."
+            exit 1
+            ;;
+        esac
+        if [ "$SCAN_TYPE" = "api" ]; then
+          case "$API_FORMAT" in
+            openapi|soap|graphql) ;;
+            *)
+              echo "::error::Invalid api_format '${API_FORMAT}'. Must be one of: openapi, soap, graphql."
+              exit 1
+              ;;
+          esac
+        fi
+
+    - name: Run OWASP ZAP Baseline Scan
+      id: zap-baseline
+      if: inputs.scan_type == 'baseline'
+      continue-on-error: true
+      uses: zaproxy/action-baseline@de8ad967d3548d44ef623df22cf95c3b0baf8b25 # v0.15.0
+      env:
+        ZAP_AUTH_HEADER: ${{ inputs.auth_header }}
+        ZAP_AUTH_HEADER_VALUE: ${{ inputs.auth_header_value }}
+        ZAP_AUTH_HEADER_SITE: ${{ inputs.auth_header_site }}
+      with:
+        token: ${{ inputs.github_token }}
+        target: ${{ inputs.target }}
+        rules_file_name: ${{ inputs.rules_file_name }}
+        docker_name: ${{ inputs.docker_name }}
+        cmd_options: ${{ inputs.cmd_options }}
+        issue_title: ${{ inputs.issue_title || 'ZAP Baseline Scan Report' }}
+        fail_action: ${{ inputs.fail_action }}
+        allow_issue_writing: ${{ inputs.allow_issue_writing }}
+        artifact_name: ${{ inputs.artifact_name }}
+
+    - name: Run OWASP ZAP Full Scan
+      id: zap-full
+      if: inputs.scan_type == 'full'
+      continue-on-error: true
+      uses: zaproxy/action-full-scan@3c58388149901b9a03b7718852c5ba889646c27c # v0.13.0
+      env:
+        ZAP_AUTH_HEADER: ${{ inputs.auth_header }}
+        ZAP_AUTH_HEADER_VALUE: ${{ inputs.auth_header_value }}
+        ZAP_AUTH_HEADER_SITE: ${{ inputs.auth_header_site }}
+      with:
+        token: ${{ inputs.github_token }}
+        target: ${{ inputs.target }}
+        rules_file_name: ${{ inputs.rules_file_name }}
+        docker_name: ${{ inputs.docker_name }}
+        cmd_options: ${{ inputs.cmd_options }}
+        issue_title: ${{ inputs.issue_title || 'ZAP Full Scan Report' }}
+        fail_action: ${{ inputs.fail_action }}
+        allow_issue_writing: ${{ inputs.allow_issue_writing }}
+        artifact_name: ${{ inputs.artifact_name }}
+
+    - name: Run OWASP ZAP API Scan
+      id: zap-api
+      if: inputs.scan_type == 'api'
+      continue-on-error: true
+      uses: zaproxy/action-api-scan@5158fe4d9d8fcc75ea204db81317cce7f9e5453d # v0.10.0
+      env:
+        ZAP_AUTH_HEADER: ${{ inputs.auth_header }}
+        ZAP_AUTH_HEADER_VALUE: ${{ inputs.auth_header_value }}
+        ZAP_AUTH_HEADER_SITE: ${{ inputs.auth_header_site }}
+      with:
+        token: ${{ inputs.github_token }}
+        target: ${{ inputs.target }}
+        format: ${{ inputs.api_format }}
+        rules_file_name: ${{ inputs.rules_file_name }}
+        docker_name: ${{ inputs.docker_name }}
+        cmd_options: ${{ inputs.cmd_options }}
+        issue_title: ${{ inputs.issue_title || 'ZAP API Scan Report' }}
+        fail_action: ${{ inputs.fail_action }}
+        allow_issue_writing: ${{ inputs.allow_issue_writing }}
+        artifact_name: ${{ inputs.artifact_name }}
+
+    - name: Build DAST markdown summary
+      id: summary
+      if: steps.validate.outcome == 'success'
+      shell: bash
+      env:
+        SCAN_TYPE: ${{ inputs.scan_type }}
+        TARGET: ${{ inputs.target }}
+        ARTIFACT_NAME: ${{ inputs.artifact_name }}
+        BASELINE_OUTCOME: ${{ steps.zap-baseline.outcome }}
+        FULL_OUTCOME: ${{ steps.zap-full.outcome }}
+        API_OUTCOME: ${{ steps.zap-api.outcome }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: |
+        set -euo pipefail
+
+        OUT_FILE="${RUNNER_TEMP}/dast-summary.md"
+        JSON_REPORT="${GITHUB_WORKSPACE}/report_json.json"
+        MD_REPORT="${GITHUB_WORKSPACE}/report_md.md"
+
+        zap_outcome="success"
+        if [ "$BASELINE_OUTCOME" = "failure" ] || [ "$FULL_OUTCOME" = "failure" ] || [ "$API_OUTCOME" = "failure" ]; then
+          zap_outcome="failure"
+        fi
+
+        {
+          printf "## Security Scan — DAST (OWASP ZAP \`%s\`)\n\n" "$SCAN_TYPE"
+          printf -- "- **Target:** \`%s\`\n" "$TARGET"
+          printf -- '- **Status:** %s\n' "$([ "$zap_outcome" = "failure" ] && echo "FAIL" || echo "PASS")"
+          printf -- "- **Artifact:** \`%s\`\n\n" "$ARTIFACT_NAME"
+
+          if [ -s "$JSON_REPORT" ]; then
+            high=$(jq '[.site[]?.alerts[]? | select(.riskcode == "3")] | length' "$JSON_REPORT" 2>/dev/null || echo "0")
+            medium=$(jq '[.site[]?.alerts[]? | select(.riskcode == "2")] | length' "$JSON_REPORT" 2>/dev/null || echo "0")
+            low=$(jq '[.site[]?.alerts[]? | select(.riskcode == "1")] | length' "$JSON_REPORT" 2>/dev/null || echo "0")
+            info=$(jq '[.site[]?.alerts[]? | select(.riskcode == "0")] | length' "$JSON_REPORT" 2>/dev/null || echo "0")
+            total=$((high + medium + low + info))
+
+            printf '| High | Medium | Low | Informational | Total Alerts |\n'
+            printf '|------|--------|-----|---------------|--------------|\n'
+            printf '| %s | %s | %s | %s | %s |\n\n' "$high" "$medium" "$low" "$info" "$total"
+
+            if [ "$total" -gt 0 ]; then
+              printf '<details>\n<summary>Alerts Summary (%s alerts)</summary>\n\n' "$total"
+              printf '| Risk | Alert | Instances | CWE |\n'
+              printf '|------|-------|-----------|-----|\n'
+              jq -r '
+                [.site[]?.alerts[]?] | sort_by(-(.riskcode | tonumber)) | .[0:40][] |
+                [
+                  ((.riskdesc // "-") | gsub("\\|"; "\\|") | gsub("[\r\n]+"; " ")),
+                  ((.name // "-") | gsub("\\|"; "\\|") | gsub("[\r\n]+"; " ")),
+                  ((.count // "0") | tostring),
+                  (if (.cweid // "" | tostring) != "" and (.cweid | tostring) != "-1" then "CWE-" + (.cweid | tostring) else "-" end)
+                ] | "| " + join(" | ") + " |"
+              ' "$JSON_REPORT"
+              printf '\n</details>\n\n'
+            fi
+          fi
+
+          if [ -s "$MD_REPORT" ]; then
+            printf '<details>\n<summary>Full OWASP ZAP Markdown Report</summary>\n\n'
+            cat "$MD_REPORT"
+            printf '\n</details>\n\n'
+          elif [ ! -s "$JSON_REPORT" ]; then
+            printf 'OWASP ZAP did not generate a report file. Inspect the workflow logs for errors.\n\n'
+          fi
+
+          printf -- '---\n_Workflow run: [View logs & artifacts](%s)_\n' "$RUN_URL"
+        } > "$OUT_FILE"
+
+        cat "$OUT_FILE" >> "$GITHUB_STEP_SUMMARY"
+        echo "summary_path=${OUT_FILE}" >> "$GITHUB_OUTPUT"
+
+    - name: Comment DAST results on PR
+      if: steps.validate.outcome == 'success' && inputs.comment_on_pr == 'true'
+      uses: wura-io/actions/pr-comment@main
+      with:
+        header: ${{ inputs.comment_header }}
+        path: ${{ steps.summary.outputs.summary_path }}
+        pr_number: ${{ inputs.pr_number }}
+        github_token: ${{ inputs.github_token }}
+
+    - name: Evaluate DAST scan result
+      shell: bash
+      env:
+        BASELINE_OUTCOME: ${{ steps.zap-baseline.outcome }}
+        FULL_OUTCOME: ${{ steps.zap-full.outcome }}
+        API_OUTCOME: ${{ steps.zap-api.outcome }}
+      run: |
+        set -euo pipefail
+        if [ "$BASELINE_OUTCOME" = "failure" ] || [ "$FULL_OUTCOME" = "failure" ] || [ "$API_OUTCOME" = "failure" ]; then
+          echo "::error::OWASP ZAP DAST scan failed."
+          exit 1
+        fi

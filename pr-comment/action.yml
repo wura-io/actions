@@ -1,0 +1,193 @@
+name: Wura.io PR Sticky Comment
+description: >-
+  Create or update a sticky Pull Request comment using
+  marocchino/sticky-pull-request-comment, with safe non-PR event skipping and
+  automatic truncation for GitHub's comment size limit.
+
+inputs:
+  header:
+    description: >-
+      Unique sticky comment identifier (hidden HTML marker). Comments with the
+      same header are updated in place instead of creating duplicates.
+    required: false
+    default: ''
+  message:
+    description: >-
+      Markdown comment body. When combined with 'path', use '{{{content}}}' as
+      the placeholder where the file content is inserted.
+    required: false
+    default: ''
+  path:
+    description: File path or glob pattern containing the Markdown comment body.
+    required: false
+    default: ''
+  pr_number:
+    description: >-
+      Explicit PR number to comment on (auto-detected on pull_request,
+      pull_request_target, and PR issue_comment events; required for push,
+      schedule, or workflow_dispatch events).
+    required: false
+    default: ''
+  append:
+    description: Append to an existing comment instead of replacing ('true' or 'false').
+    required: false
+    default: 'false'
+  recreate:
+    description: Delete the previous comment and create a new one ('true' or 'false').
+    required: false
+    default: 'false'
+  delete:
+    description: Delete the previously created sticky comment ('true' or 'false').
+    required: false
+    default: 'false'
+  hide:
+    description: Minimize/hide the previously created comment ('true' or 'false').
+    required: false
+    default: 'false'
+  hide_and_recreate:
+    description: Hide the previous comment and create a new one ('true' or 'false').
+    required: false
+    default: 'false'
+  hide_classify:
+    description: Reason for hiding comments (SPAM, ABUSE, OFF_TOPIC, OUTDATED, DUPLICATE, RESOLVED).
+    required: false
+    default: 'OUTDATED'
+  only_create:
+    description: Only create a comment if none exists yet ('true' or 'false').
+    required: false
+    default: 'false'
+  only_update:
+    description: Only update an existing comment ('true' or 'false').
+    required: false
+    default: 'false'
+  ignore_empty:
+    description: Skip without error when the resolved message is empty ('true' or 'false').
+    required: false
+    default: 'true'
+  skip_unchanged:
+    description: Only update if the comment body changed ('true' or 'false').
+    required: false
+    default: 'true'
+  max_length:
+    description: >-
+      Maximum comment length in characters before truncating single-file or
+      inline comments to stay under GitHub's 65,536-char limit ('0' disables).
+    required: false
+    default: '60000'
+  github_token:
+    description: "GitHub token with pull-requests: write permission."
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  previous_comment_id:
+    description: ID of the previous sticky comment, if found.
+    value: ${{ steps.comment.outputs.previous_comment_id }}
+  created_comment_id:
+    description: ID of the newly created comment, if any.
+    value: ${{ steps.comment.outputs.created_comment_id }}
+  skipped:
+    description: "'true' when skipped due to missing PR context, otherwise 'false'."
+    value: ${{ steps.prepare.outputs.skipped }}
+
+runs:
+  using: composite
+  steps:
+    - name: Prepare PR comment context
+      id: prepare
+      shell: bash
+      env:
+        EVENT_NAME: ${{ github.event_name }}
+        IS_ISSUE_PR: ${{ github.event.issue.pull_request != null }}
+        ISSUE_NUMBER: ${{ github.event.issue.number }}
+        PR_NUMBER: ${{ inputs.pr_number }}
+        COMMENT_PATH: ${{ inputs.path }}
+        COMMENT_MESSAGE: ${{ inputs.message }}
+        DELETE_FLAG: ${{ inputs.delete }}
+        HIDE_FLAG: ${{ inputs.hide }}
+        MAX_LENGTH: ${{ inputs.max_length }}
+      run: |
+        set -euo pipefail
+
+        has_pr="false"
+        effective_pr_number=""
+
+        if [ -n "$PR_NUMBER" ]; then
+          has_pr="true"
+          effective_pr_number="$PR_NUMBER"
+        elif [ "$EVENT_NAME" = "pull_request" ] || [ "$EVENT_NAME" = "pull_request_target" ]; then
+          has_pr="true"
+        elif [ "$EVENT_NAME" = "issue_comment" ] && [ "$IS_ISSUE_PR" = "true" ] && [ -n "$ISSUE_NUMBER" ]; then
+          has_pr="true"
+          effective_pr_number="$ISSUE_NUMBER"
+        fi
+
+        if [ "$has_pr" != "true" ]; then
+          echo "Skipping PR comment: event '${EVENT_NAME}' has no associated pull request and 'pr_number' was not provided."
+          {
+            echo "has_pr=false"
+            echo "skipped=true"
+            echo "effective_pr_number="
+            echo "effective_path="
+            echo "clear_message=false"
+          } >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+
+        effective_path="$COMMENT_PATH"
+        clear_message="false"
+        truncation_notice=$'\n\n---\n_Comment truncated to fit GitHub'\''s PR comment size limit. See the workflow run logs or artifacts for the full report._\n'
+
+        if [ "$DELETE_FLAG" != "true" ] && [ "$HIDE_FLAG" != "true" ] && [[ "$MAX_LENGTH" =~ ^[0-9]+$ ]] && [ "$MAX_LENGTH" -gt 0 ]; then
+          out_file="${RUNNER_TEMP}/pr-comment-body-${RANDOM}.md"
+
+          if [ -n "$COMMENT_PATH" ] && [ -f "$COMMENT_PATH" ]; then
+            file_len=$(wc -c < "$COMMENT_PATH" | tr -d ' ')
+            msg_len=${#COMMENT_MESSAGE}
+            budget=$((MAX_LENGTH - msg_len))
+            if [ "$budget" -lt 1000 ]; then
+              budget=1000
+            fi
+            if [ "$file_len" -gt "$budget" ]; then
+              head -c "$budget" "$COMMENT_PATH" > "$out_file"
+              printf '%s' "$truncation_notice" >> "$out_file"
+              effective_path="$out_file"
+            fi
+          elif [ -z "$COMMENT_PATH" ] && [ -n "$COMMENT_MESSAGE" ]; then
+            msg_len=${#COMMENT_MESSAGE}
+            if [ "$msg_len" -gt "$MAX_LENGTH" ]; then
+              printf '%s%s' "${COMMENT_MESSAGE:0:MAX_LENGTH}" "$truncation_notice" > "$out_file"
+              effective_path="$out_file"
+              clear_message="true"
+            fi
+          fi
+        fi
+
+        {
+          echo "has_pr=true"
+          echo "skipped=false"
+          echo "effective_pr_number=${effective_pr_number}"
+          echo "effective_path=${effective_path}"
+          echo "clear_message=${clear_message}"
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Post or update sticky PR comment
+      id: comment
+      if: steps.prepare.outputs.has_pr == 'true'
+      uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
+      with:
+        header: ${{ inputs.header }}
+        message: ${{ steps.prepare.outputs.clear_message == 'true' && '' || inputs.message }}
+        path: ${{ steps.prepare.outputs.effective_path }}
+        number_force: ${{ steps.prepare.outputs.effective_pr_number }}
+        append: ${{ inputs.append }}
+        recreate: ${{ inputs.recreate }}
+        delete: ${{ inputs.delete }}
+        hide: ${{ inputs.hide }}
+        hide_and_recreate: ${{ inputs.hide_and_recreate }}
+        hide_classify: ${{ inputs.hide_classify }}
+        only_create: ${{ inputs.only_create }}
+        only_update: ${{ inputs.only_update }}
+        ignore_empty: ${{ inputs.ignore_empty }}
+        skip_unchanged: ${{ inputs.skip_unchanged }}
+        GITHUB_TOKEN: ${{ inputs.github_token }}

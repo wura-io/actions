@@ -1,0 +1,597 @@
+name: Wura.io Security Scan (SAST)
+description: >-
+  Static Application Security Testing (SAST), Software Composition Analysis
+  (SCA) / IaC scanning, and Secret Scanning powered by Semgrep, Trivy, and
+  TruffleHog.
+
+inputs:
+  enable_semgrep:
+    description: Run Semgrep SAST analysis ('true' or 'false').
+    required: false
+    default: 'true'
+  enable_trivy:
+    description: Run Trivy SCA / IaC / container vulnerability scan ('true' or 'false').
+    required: false
+    default: 'true'
+  enable_trufflehog:
+    description: Run TruffleHog verified secret scan ('true' or 'false').
+    required: false
+    default: 'true'
+  fail_on_findings:
+    description: Fail the action when findings exceed configured thresholds ('true' or 'false').
+    required: false
+    default: 'true'
+  upload_sarif:
+    description: >-
+      Upload Semgrep and Trivy SARIF reports to GitHub Code Scanning ('true' or
+      'false'). Requires security-events: write and GitHub Code Security /
+      GHAS enabled on private repositories.
+    required: false
+    default: 'false'
+  upload_artifacts:
+    description: Upload SARIF reports as workflow artifacts ('true' or 'false').
+    required: false
+    default: 'true'
+  comment_on_pr:
+    description: >-
+      Post or update a sticky Pull Request comment with scan findings ('true'
+      or 'false'; requires pull-requests: write; auto-skipped on non-PR events
+      unless pr_number is set).
+    required: false
+    default: 'true'
+  comment_header:
+    description: Sticky PR comment identifier used by wura-io/actions/pr-comment.
+    required: false
+    default: 'wura-security-sast'
+  pr_number:
+    description: Optional explicit PR number override for posting PR comments outside pull_request events.
+    required: false
+    default: ''
+  summary_file:
+    description: Optional output path to write the rendered Markdown summary file.
+    required: false
+    default: ''
+  github_token:
+    description: GitHub token used for posting sticky PR comments.
+    required: false
+    default: ${{ github.token }}
+
+  # Semgrep options
+  semgrep_config:
+    description: >-
+      Comma- or space-separated Semgrep rulesets or local rule paths
+      (e.g. 'p/default,p/security-audit', 'auto', or '.semgrep/rules.yml').
+      Ignored when semgrep_app_token is provided (managed rules via semgrep ci).
+    required: false
+    default: 'p/default,p/security-audit'
+  semgrep_severity:
+    description: >-
+      Optional comma-separated Semgrep severities to include
+      (e.g. 'ERROR' or 'WARNING,ERROR'). Empty uses the ruleset defaults.
+    required: false
+    default: ''
+  semgrep_diff_aware:
+    description: >-
+      On pull_request events, only report new findings relative to the PR
+      merge-base using --baseline-commit (requires checkout fetch-depth: 0).
+    required: false
+    default: 'true'
+  semgrep_target:
+    description: Path within the repository for Semgrep to scan.
+    required: false
+    default: '.'
+  semgrep_extra_args:
+    description: Additional CLI flags passed to semgrep scan / semgrep ci.
+    required: false
+    default: ''
+  semgrep_version:
+    description: Semgrep Docker image tag (semgrep/semgrep:<version>).
+    required: false
+    default: '1.187.0'
+  semgrep_app_token:
+    description: >-
+      Optional Semgrep AppSec Platform token. When set, runs 'semgrep ci';
+      otherwise runs standalone OSS 'semgrep scan' with no external account.
+    required: false
+    default: ''
+
+  # Trivy options
+  trivy_scan_type:
+    description: Trivy scan type ('fs', 'config', 'image', or 'repo').
+    required: false
+    default: 'fs'
+  trivy_scan_ref:
+    description: Target path (for fs/config/repo) or container image reference (for image).
+    required: false
+    default: '.'
+  trivy_scanners:
+    description: >-
+      Comma-separated Trivy security scanners ('vuln,misconfig', 'vuln',
+      'misconfig', 'secret', 'license'). Defaults to 'vuln,misconfig' since
+      TruffleHog handles verified secret scanning.
+    required: false
+    default: 'vuln,misconfig'
+  trivy_severity:
+    description: Comma-separated severities to report and enforce.
+    required: false
+    default: 'CRITICAL,HIGH'
+  trivy_ignore_unfixed:
+    description: Ignore vulnerabilities without an available fix ('true' or 'false').
+    required: false
+    default: 'true'
+  trivy_vuln_type:
+    description: Comma-separated vulnerability types ('os,library').
+    required: false
+    default: 'os,library'
+  trivy_skip_dirs:
+    description: Comma-separated directories for Trivy to skip.
+    required: false
+    default: ''
+  trivy_skip_files:
+    description: Comma-separated files for Trivy to skip.
+    required: false
+    default: ''
+  trivy_config:
+    description: Optional path to a trivy.yaml configuration file.
+    required: false
+    default: ''
+  trivy_ignores:
+    description: Optional comma-separated paths to .trivyignore file(s) or a .trivyignore.yaml file.
+    required: false
+    default: ''
+  trivy_version:
+    description: Trivy CLI version installed by aquasecurity/trivy-action.
+    required: false
+    default: 'v0.70.0'
+
+  # TruffleHog options
+  trufflehog_path:
+    description: Repository path for TruffleHog to scan.
+    required: false
+    default: './'
+  trufflehog_base:
+    description: Optional base ref override for TruffleHog (auto-resolved by event when empty).
+    required: false
+    default: ''
+  trufflehog_head:
+    description: Optional head ref override for TruffleHog (auto-resolved by event when empty).
+    required: false
+    default: ''
+  trufflehog_extra_args:
+    description: >-
+      Extra CLI arguments passed to TruffleHog (defaults to
+      '--results=verified,unknown' for live credential verification; pass
+      '--no-verification' for offline/air-gapped scans).
+    required: false
+    default: '--results=verified,unknown'
+  trufflehog_version:
+    description: TruffleHog Docker image tag (ghcr.io/trufflesecurity/trufflehog:<version>).
+    required: false
+    default: '3.100.1'
+
+outputs:
+  semgrep_sarif_path:
+    description: Path to the generated Semgrep SARIF file (empty if Semgrep did not produce one).
+    value: ${{ steps.semgrep.outputs.sarif_path }}
+  trivy_sarif_path:
+    description: Path to the generated Trivy SARIF file (empty if Trivy did not produce one).
+    value: ${{ steps.trivy-check.outputs.sarif_path }}
+  summary_path:
+    description: Path to the generated Markdown summary report.
+    value: ${{ steps.summary.outputs.summary_path }}
+
+runs:
+  using: composite
+  steps:
+    # ------------------------------------------------------------------
+    # 1. Semgrep (SAST)
+    # ------------------------------------------------------------------
+    - name: Run Semgrep SAST
+      id: semgrep
+      if: inputs.enable_semgrep == 'true'
+      shell: bash
+      env:
+        SEMGREP_VERSION: ${{ inputs.semgrep_version }}
+        SEMGREP_CONFIG: ${{ inputs.semgrep_config }}
+        SEMGREP_SEVERITY: ${{ inputs.semgrep_severity }}
+        SEMGREP_DIFF_AWARE: ${{ inputs.semgrep_diff_aware }}
+        SEMGREP_TARGET: ${{ inputs.semgrep_target }}
+        SEMGREP_EXTRA_ARGS: ${{ inputs.semgrep_extra_args }}
+        SEMGREP_APP_TOKEN: ${{ inputs.semgrep_app_token }}
+        FAIL_ON_FINDINGS: ${{ inputs.fail_on_findings }}
+        EVENT_NAME: ${{ github.event_name }}
+        PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      run: |
+        set -euo pipefail
+
+        SARIF_FILE="${RUNNER_TEMP}/semgrep-results.sarif"
+        rm -f "$SARIF_FILE"
+
+        DOCKER_ARGS=(
+          run --rm
+          -v "${GITHUB_WORKSPACE}:/src"
+          -v "${RUNNER_TEMP}:/out"
+          -w /src
+          -e GIT_CONFIG_COUNT=1
+          -e GIT_CONFIG_KEY_0=safe.directory
+          -e GIT_CONFIG_VALUE_0=/src
+        )
+
+        CMD_ARGS=()
+
+        if [ -n "$SEMGREP_APP_TOKEN" ]; then
+          DOCKER_ARGS+=(
+            -e SEMGREP_APP_TOKEN
+            -e GITHUB_ACTIONS
+            -e GITHUB_REPOSITORY
+            -e GITHUB_REF
+            -e GITHUB_SHA
+            -e GITHUB_SERVER_URL
+            -e GITHUB_RUN_ID
+            -e GITHUB_EVENT_NAME
+            -e GITHUB_EVENT_PATH
+          )
+          if [ -n "${GITHUB_EVENT_PATH:-}" ] && [ -f "$GITHUB_EVENT_PATH" ]; then
+            DOCKER_ARGS+=(-v "${GITHUB_EVENT_PATH}:${GITHUB_EVENT_PATH}:ro")
+          fi
+          CMD_ARGS=(semgrep ci --sarif-output=/out/semgrep-results.sarif)
+        else
+          CMD_ARGS=(semgrep scan --sarif-output=/out/semgrep-results.sarif)
+
+          metrics_mode="off"
+          for cfg in ${SEMGREP_CONFIG//,/ }; do
+            if [ -n "$cfg" ]; then
+              CMD_ARGS+=(--config "$cfg")
+              if [ "$cfg" = "auto" ]; then
+                metrics_mode="on"
+              fi
+            fi
+          done
+          CMD_ARGS+=("--metrics=${metrics_mode}")
+
+          if [ -n "$SEMGREP_SEVERITY" ]; then
+            for sev in ${SEMGREP_SEVERITY//,/ }; do
+              if [ -n "$sev" ]; then
+                CMD_ARGS+=(--severity "$sev")
+              fi
+            done
+          fi
+
+          if [ "$FAIL_ON_FINDINGS" = "true" ]; then
+            CMD_ARGS+=(--error)
+          fi
+
+          if [ "$SEMGREP_DIFF_AWARE" = "true" ] && [ "$EVENT_NAME" = "pull_request" ] && [ -n "$PR_BASE_SHA" ]; then
+            if git cat-file -e "${PR_BASE_SHA}^{commit}" 2>/dev/null; then
+              baseline=$(git merge-base HEAD "$PR_BASE_SHA" 2>/dev/null || echo "$PR_BASE_SHA")
+              CMD_ARGS+=(--baseline-commit "$baseline")
+            else
+              echo "::warning::PR base commit ${PR_BASE_SHA} is not present locally (use actions/checkout with fetch-depth: 0 for diff-aware Semgrep scans). Falling back to full scan."
+            fi
+          fi
+        fi
+
+        if [ -n "$SEMGREP_EXTRA_ARGS" ]; then
+          read -r -a extra_arr <<< "$SEMGREP_EXTRA_ARGS"
+          CMD_ARGS+=("${extra_arr[@]}")
+        fi
+
+        if [ -z "$SEMGREP_APP_TOKEN" ]; then
+          CMD_ARGS+=("$SEMGREP_TARGET")
+        fi
+
+        set +e
+        docker "${DOCKER_ARGS[@]}" "semgrep/semgrep:${SEMGREP_VERSION}" "${CMD_ARGS[@]}"
+        SEMGREP_EXIT=$?
+        set -e
+
+        echo "exit_code=${SEMGREP_EXIT}" >> "$GITHUB_OUTPUT"
+        if [ -s "$SARIF_FILE" ]; then
+          echo "sarif_exists=true" >> "$GITHUB_OUTPUT"
+          echo "sarif_path=${SARIF_FILE}" >> "$GITHUB_OUTPUT"
+        else
+          echo "sarif_exists=false" >> "$GITHUB_OUTPUT"
+          echo "sarif_path=" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Upload Semgrep SARIF to GitHub Code Scanning
+      if: inputs.enable_semgrep == 'true' && inputs.upload_sarif == 'true' && steps.semgrep.outputs.sarif_exists == 'true'
+      uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      with:
+        sarif_file: ${{ steps.semgrep.outputs.sarif_path }}
+        category: semgrep
+
+    - name: Upload Semgrep SARIF artifact
+      if: inputs.enable_semgrep == 'true' && inputs.upload_artifacts == 'true' && steps.semgrep.outputs.sarif_exists == 'true'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: semgrep-sarif
+        path: ${{ steps.semgrep.outputs.sarif_path }}
+        if-no-files-found: warn
+
+    # ------------------------------------------------------------------
+    # 2. Trivy (SCA / IaC / Container)
+    # ------------------------------------------------------------------
+    - name: Run Trivy (SARIF report)
+      id: trivy-sarif
+      if: inputs.enable_trivy == 'true'
+      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+      with:
+        scan-type: ${{ inputs.trivy_scan_type }}
+        scan-ref: ${{ inputs.trivy_scan_ref }}
+        scanners: ${{ inputs.trivy_scanners }}
+        severity: ${{ inputs.trivy_severity }}
+        ignore-unfixed: ${{ inputs.trivy_ignore_unfixed }}
+        vuln-type: ${{ inputs.trivy_vuln_type }}
+        skip-dirs: ${{ inputs.trivy_skip_dirs }}
+        skip-files: ${{ inputs.trivy_skip_files }}
+        trivy-config: ${{ inputs.trivy_config }}
+        trivyignores: ${{ inputs.trivy_ignores }}
+        version: ${{ inputs.trivy_version }}
+        format: sarif
+        output: ${{ runner.temp }}/trivy-results.sarif
+        limit-severities-for-sarif: 'true'
+        exit-code: '0'
+
+    - name: Verify Trivy SARIF output
+      id: trivy-check
+      if: inputs.enable_trivy == 'true'
+      shell: bash
+      run: |
+        SARIF_FILE="${RUNNER_TEMP}/trivy-results.sarif"
+        if [ -s "$SARIF_FILE" ]; then
+          echo "sarif_exists=true" >> "$GITHUB_OUTPUT"
+          echo "sarif_path=${SARIF_FILE}" >> "$GITHUB_OUTPUT"
+        else
+          echo "sarif_exists=false" >> "$GITHUB_OUTPUT"
+          echo "sarif_path=" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Upload Trivy SARIF to GitHub Code Scanning
+      if: inputs.enable_trivy == 'true' && inputs.upload_sarif == 'true' && steps.trivy-check.outputs.sarif_exists == 'true'
+      uses: github/codeql-action/upload-sarif@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
+      with:
+        sarif_file: ${{ steps.trivy-check.outputs.sarif_path }}
+        category: trivy
+
+    - name: Upload Trivy SARIF artifact
+      if: inputs.enable_trivy == 'true' && inputs.upload_artifacts == 'true' && steps.trivy-check.outputs.sarif_exists == 'true'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: trivy-sarif
+        path: ${{ steps.trivy-check.outputs.sarif_path }}
+        if-no-files-found: warn
+
+    - name: Run Trivy (table summary & enforcement)
+      id: trivy-table
+      if: inputs.enable_trivy == 'true'
+      continue-on-error: true
+      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+      with:
+        scan-type: ${{ inputs.trivy_scan_type }}
+        scan-ref: ${{ inputs.trivy_scan_ref }}
+        scanners: ${{ inputs.trivy_scanners }}
+        severity: ${{ inputs.trivy_severity }}
+        ignore-unfixed: ${{ inputs.trivy_ignore_unfixed }}
+        vuln-type: ${{ inputs.trivy_vuln_type }}
+        skip-dirs: ${{ inputs.trivy_skip_dirs }}
+        skip-files: ${{ inputs.trivy_skip_files }}
+        trivy-config: ${{ inputs.trivy_config }}
+        trivyignores: ${{ inputs.trivy_ignores }}
+        version: ${{ inputs.trivy_version }}
+        skip-setup-trivy: 'true'
+        cache: 'false'
+        format: table
+        exit-code: ${{ inputs.fail_on_findings == 'true' && '1' || '0' }}
+
+    # ------------------------------------------------------------------
+    # 3. TruffleHog (Verified Secret Scanning)
+    # ------------------------------------------------------------------
+    - name: Run TruffleHog secret scan
+      id: trufflehog
+      if: inputs.enable_trufflehog == 'true'
+      continue-on-error: true
+      uses: trufflesecurity/trufflehog@4ef51f69ca6347aaa76a5e64a87eac9c0c909f71 # v3.100.1
+      with:
+        path: ${{ inputs.trufflehog_path }}
+        base: ${{ inputs.trufflehog_base }}
+        head: ${{ inputs.trufflehog_head }}
+        extra_args: ${{ inputs.trufflehog_extra_args }}
+        version: ${{ inputs.trufflehog_version }}
+
+    # ------------------------------------------------------------------
+    # 4. Build Markdown summary & optional sticky PR comment
+    # ------------------------------------------------------------------
+    - name: Build SAST markdown summary
+      id: summary
+      shell: bash
+      env:
+        ENABLE_SEMGREP: ${{ inputs.enable_semgrep }}
+        ENABLE_TRIVY: ${{ inputs.enable_trivy }}
+        ENABLE_TRUFFLEHOG: ${{ inputs.enable_trufflehog }}
+        FAIL_ON_FINDINGS: ${{ inputs.fail_on_findings }}
+        SEMGREP_EXIT: ${{ steps.semgrep.outputs.exit_code }}
+        SEMGREP_SARIF: ${{ steps.semgrep.outputs.sarif_path }}
+        TRIVY_OUTCOME: ${{ steps.trivy-table.outcome }}
+        TRIVY_SARIF: ${{ steps.trivy-check.outputs.sarif_path }}
+        TRIVY_SEVERITY: ${{ inputs.trivy_severity }}
+        TRUFFLEHOG_OUTCOME: ${{ steps.trufflehog.outcome }}
+        SUMMARY_FILE: ${{ inputs.summary_file }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: |
+        set -euo pipefail
+
+        OUT_FILE="${SUMMARY_FILE:-${RUNNER_TEMP}/sast-summary.md}"
+        mkdir -p "$(dirname "$OUT_FILE")"
+
+        render_sarif_table() {
+          local sarif_path="$1"
+          local max_rows=25
+          local total
+          total=$(jq '[.runs[]?.results[]?] | length' "$sarif_path" 2>/dev/null || echo "0")
+          if [ "$total" -eq 0 ]; then
+            return 0
+          fi
+
+          local errors warnings notes
+          errors=$(jq '[.runs[]?.results[]? | select((.level // "warning") == "error")] | length' "$sarif_path")
+          warnings=$(jq '[.runs[]?.results[]? | select((.level // "warning") == "warning")] | length' "$sarif_path")
+          notes=$(jq '[.runs[]?.results[]? | select((.level // "warning") == "note")] | length' "$sarif_path")
+
+          printf '\n<details>\n<summary>Findings (%s total — %s error, %s warning, %s note)</summary>\n\n' "$total" "$errors" "$warnings" "$notes"
+          printf '| Level | Rule / ID | Location | Message |\n'
+          printf '|-------|-----------|----------|---------|\n'
+          jq -r --argjson max "$max_rows" '
+            [.runs[]?.results[]?] | .[0:$max][] |
+            [
+              ((.level // "warning") | ascii_upcase),
+              ("`" + ((.ruleId // "unknown") | gsub("\\|"; "\\|") | gsub("[\r\n]+"; " ")) + "`"),
+              (
+                (.locations[0].physicalLocation.artifactLocation.uri // "-")
+                + (if .locations[0].physicalLocation.region.startLine then ":" + (.locations[0].physicalLocation.region.startLine | tostring) else "" end)
+                | gsub("\\|"; "\\|") | gsub("[\r\n]+"; " ")
+              ),
+              ((.message.text // "-") | gsub("\\|"; "\\|") | gsub("[\r\n]+"; " ") | .[0:160])
+            ] | "| " + join(" | ") + " |"
+          ' "$sarif_path"
+          if [ "$total" -gt "$max_rows" ]; then
+            printf '\n_Showing first %s of %s findings. Download the SARIF artifact for the complete report._\n' "$max_rows" "$total"
+          fi
+          printf '\n</details>\n'
+        }
+
+        sections=""
+        overview_rows=""
+
+        if [ "$ENABLE_SEMGREP" = "true" ]; then
+          semgrep_count=0
+          if [ -n "$SEMGREP_SARIF" ] && [ -s "$SEMGREP_SARIF" ]; then
+            semgrep_count=$(jq '[.runs[]?.results[]?] | length' "$SEMGREP_SARIF" 2>/dev/null || echo "0")
+          fi
+          if [ "${SEMGREP_EXIT:-0}" -gt 1 ]; then
+            semgrep_status="ERROR (exit ${SEMGREP_EXIT})"
+          elif [ "$semgrep_count" -gt 0 ]; then
+            semgrep_status=$([ "$FAIL_ON_FINDINGS" = "true" ] && echo "FAIL (${semgrep_count} findings)" || echo "WARN (${semgrep_count} findings)")
+          elif [ "${SEMGREP_EXIT:-0}" -eq 1 ]; then
+            semgrep_status=$([ "$FAIL_ON_FINDINGS" = "true" ] && echo "FAIL" || echo "WARN")
+          else
+            semgrep_status="PASS (0 findings)"
+          fi
+
+          overview_rows+="| Semgrep (SAST) | ${semgrep_status} |"$'\n'
+          sections+=$'\n### Semgrep (SAST) — '"${semgrep_status}"$'\n'
+          if [ -n "$SEMGREP_SARIF" ] && [ -s "$SEMGREP_SARIF" ] && [ "$semgrep_count" -gt 0 ]; then
+            sections+="$(render_sarif_table "$SEMGREP_SARIF")"$'\n'
+          elif [ "${SEMGREP_EXIT:-0}" -gt 1 ]; then
+            sections+=$'\nSemgrep exited with an error. Check the workflow logs for details.\n'
+          else
+            sections+=$'\nNo security findings detected.\n'
+          fi
+        fi
+
+        if [ "$ENABLE_TRIVY" = "true" ]; then
+          trivy_count=0
+          if [ -n "$TRIVY_SARIF" ] && [ -s "$TRIVY_SARIF" ]; then
+            trivy_count=$(jq '[.runs[]?.results[]?] | length' "$TRIVY_SARIF" 2>/dev/null || echo "0")
+          fi
+          if [ "$TRIVY_OUTCOME" = "failure" ]; then
+            trivy_status="FAIL (${trivy_count} findings)"
+          elif [ "$trivy_count" -gt 0 ]; then
+            trivy_status="WARN (${trivy_count} findings)"
+          else
+            trivy_status="PASS (0 findings)"
+          fi
+
+          overview_rows+="| Trivy (SCA & IaC — \`${TRIVY_SEVERITY}\`) | ${trivy_status} |"$'\n'
+          sections+=$'\n### Trivy (SCA & IaC) — '"${trivy_status}"$'\n'
+          if [ -n "$TRIVY_SARIF" ] && [ -s "$TRIVY_SARIF" ] && [ "$trivy_count" -gt 0 ]; then
+            sections+="$(render_sarif_table "$TRIVY_SARIF")"$'\n'
+          else
+            sections+=$'\nNo matching vulnerabilities or misconfigurations detected (`'"${TRIVY_SEVERITY}"$'`).\n'
+          fi
+        fi
+
+        if [ "$ENABLE_TRUFFLEHOG" = "true" ]; then
+          if [ "$TRUFFLEHOG_OUTCOME" = "failure" ]; then
+            th_status=$([ "$FAIL_ON_FINDINGS" = "true" ] && echo "FAIL (secrets detected)" || echo "WARN (secrets detected)")
+            th_detail="Potential leaked credential(s) detected. Secret values are intentionally omitted from PR comments — inspect the [workflow logs](${RUN_URL}) and rotate any exposed credentials immediately."
+          else
+            th_status="PASS (0 verified/unknown secrets)"
+            th_detail="No verified or unknown leaked credentials detected."
+          fi
+
+          overview_rows+="| TruffleHog (Secrets) | ${th_status} |"$'\n'
+          sections+=$'\n### TruffleHog (Secrets) — '"${th_status}"$'\n\n'"${th_detail}"$'\n'
+        fi
+
+        {
+          printf '## Security Scan — SAST\n\n'
+          printf '| Scanner | Status |\n'
+          printf '|---------|--------|\n'
+          printf '%s' "$overview_rows"
+          printf '%s' "$sections"
+          printf '\n---\n_Workflow run: [View logs & artifacts](%s)_\n' "$RUN_URL"
+        } > "$OUT_FILE"
+
+        cat "$OUT_FILE" >> "$GITHUB_STEP_SUMMARY"
+        echo "summary_path=${OUT_FILE}" >> "$GITHUB_OUTPUT"
+
+    - name: Comment SAST results on PR
+      if: inputs.comment_on_pr == 'true'
+      uses: wura-io/actions/pr-comment@main
+      with:
+        header: ${{ inputs.comment_header }}
+        path: ${{ steps.summary.outputs.summary_path }}
+        pr_number: ${{ inputs.pr_number }}
+        github_token: ${{ inputs.github_token }}
+
+    # ------------------------------------------------------------------
+    # 5. Aggregate & enforce results
+    # ------------------------------------------------------------------
+    - name: Evaluate SAST scan results
+      shell: bash
+      env:
+        ENABLE_SEMGREP: ${{ inputs.enable_semgrep }}
+        ENABLE_TRIVY: ${{ inputs.enable_trivy }}
+        ENABLE_TRUFFLEHOG: ${{ inputs.enable_trufflehog }}
+        FAIL_ON_FINDINGS: ${{ inputs.fail_on_findings }}
+        SEMGREP_EXIT: ${{ steps.semgrep.outputs.exit_code }}
+        TRIVY_OUTCOME: ${{ steps.trivy-table.outcome }}
+        TRUFFLEHOG_OUTCOME: ${{ steps.trufflehog.outcome }}
+      run: |
+        set -euo pipefail
+
+        failed_scanners=()
+
+        if [ "$ENABLE_SEMGREP" = "true" ]; then
+          if [ "${SEMGREP_EXIT:-0}" -gt 1 ]; then
+            echo "::error::Semgrep exited with fatal error code ${SEMGREP_EXIT}."
+            failed_scanners+=("semgrep")
+          elif [ "${SEMGREP_EXIT:-0}" -eq 1 ]; then
+            if [ "$FAIL_ON_FINDINGS" = "true" ]; then
+              echo "::error::Semgrep detected security findings."
+              failed_scanners+=("semgrep")
+            else
+              echo "::warning::Semgrep detected security findings (fail_on_findings is false)."
+            fi
+          fi
+        fi
+
+        if [ "$ENABLE_TRIVY" = "true" ] && [ "$TRIVY_OUTCOME" = "failure" ]; then
+          echo "::error::Trivy detected vulnerabilities or misconfigurations matching severity threshold."
+          failed_scanners+=("trivy")
+        fi
+
+        if [ "$ENABLE_TRUFFLEHOG" = "true" ] && [ "$TRUFFLEHOG_OUTCOME" = "failure" ]; then
+          if [ "$FAIL_ON_FINDINGS" = "true" ]; then
+            echo "::error::TruffleHog detected leaked secrets (or encountered a scan error)."
+            failed_scanners+=("trufflehog")
+          else
+            echo "::warning::TruffleHog reported findings or a non-zero exit (fail_on_findings is false)."
+          fi
+        fi
+
+        if [ "${#failed_scanners[@]}" -gt 0 ]; then
+          echo "::error::SAST security scan failed for: ${failed_scanners[*]}"
+          exit 1
+        fi

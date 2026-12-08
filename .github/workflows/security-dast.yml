@@ -1,0 +1,119 @@
+name: Security Scan — DAST (Reusable)
+
+on:
+  workflow_call:
+    inputs:
+      target:
+        description: Target URL of the web application or API definition URL / local file path.
+        type: string
+        required: true
+      scan_type:
+        description: ZAP scan mode ('baseline', 'full', or 'api').
+        type: string
+        required: false
+        default: 'baseline'
+      api_format:
+        description: API specification format when scan_type is 'api' ('openapi', 'soap', or 'graphql').
+        type: string
+        required: false
+        default: 'openapi'
+      rules_file_name:
+        description: Optional relative path in the repository to a ZAP rules TSV file (e.g. '.zap/rules.tsv').
+        type: string
+        required: false
+        default: ''
+      cmd_options:
+        description: Additional CLI options passed to ZAP (e.g. '-a', '-j', '-m 5').
+        type: string
+        required: false
+        default: ''
+      docker_name:
+        description: OWASP ZAP Docker image to execute.
+        type: string
+        required: false
+        default: 'ghcr.io/zaproxy/zaproxy:stable'
+      fail_action:
+        description: Fail the job when ZAP identifies alerts ('true' or 'false').
+        type: string
+        required: false
+        default: 'false'
+      allow_issue_writing:
+        description: "Create or update a GitHub issue with ZAP findings ('true' or 'false'; requires issues: write)."
+        type: string
+        required: false
+        default: 'false'
+      issue_title:
+        description: Optional custom title for the GitHub issue created when allow_issue_writing is 'true'.
+        type: string
+        required: false
+        default: ''
+      artifact_name:
+        description: Name of the uploaded GitHub Actions artifact containing ZAP HTML/MD/JSON reports.
+        type: string
+        required: false
+        default: 'zap-dast-report'
+      comment_on_pr:
+        description: "Post or update a sticky PR comment with ZAP DAST findings ('true' or 'false'; requires pull-requests: write)."
+        type: string
+        required: false
+        default: 'true'
+      comment_header:
+        description: Sticky PR comment identifier used by wura-io/actions/pr-comment.
+        type: string
+        required: false
+        default: 'wura-security-dast'
+      pr_number:
+        description: Optional explicit PR number override (useful when DAST runs post-deploy or via workflow_dispatch).
+        type: string
+        required: false
+        default: ''
+      auth_header:
+        description: Optional HTTP header name for authenticated scans (ZAP defaults to 'Authorization').
+        type: string
+        required: false
+        default: ''
+      auth_header_site:
+        description: Optional hostname substring filter so ZAP only sends the auth header to matching hosts.
+        type: string
+        required: false
+        default: ''
+      timeout_minutes:
+        description: Job timeout in minutes (full scans on large apps may need 60+).
+        type: number
+        required: false
+        default: 45
+    secrets:
+      ZAP_AUTH_HEADER_VALUE:
+        description: Optional HTTP header value for authenticated scans (e.g. 'Bearer <token>').
+        required: false
+
+jobs:
+  zap-dast:
+    name: OWASP ZAP (${{ inputs.scan_type }})
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.timeout_minutes }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Run Wura.io DAST Scan
+        uses: wura-io/actions/security-dast@main
+        with:
+          target: ${{ inputs.target }}
+          scan_type: ${{ inputs.scan_type }}
+          api_format: ${{ inputs.api_format }}
+          rules_file_name: ${{ inputs.rules_file_name }}
+          cmd_options: ${{ inputs.cmd_options }}
+          docker_name: ${{ inputs.docker_name }}
+          fail_action: ${{ inputs.fail_action }}
+          allow_issue_writing: ${{ inputs.allow_issue_writing }}
+          issue_title: ${{ inputs.issue_title }}
+          artifact_name: ${{ inputs.artifact_name }}
+          comment_on_pr: ${{ inputs.comment_on_pr }}
+          comment_header: ${{ inputs.comment_header }}
+          pr_number: ${{ inputs.pr_number }}
+          auth_header: ${{ inputs.auth_header }}
+          auth_header_value: ${{ secrets.ZAP_AUTH_HEADER_VALUE }}
+          auth_header_site: ${{ inputs.auth_header_site }}
