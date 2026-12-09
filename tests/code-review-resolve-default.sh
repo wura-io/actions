@@ -18,5 +18,26 @@ abort "Reusable workflow must forward the input" unless
 abort "Composite action must forward the input" unless
   action_step.fetch("with").fetch("resolve_outdated").include?("inputs.resolve_outdated")
 
-puts "Outdated-thread resolution defaults to true and reaches OCR"
+inputs = workflow.fetch(true).fetch("workflow_call").fetch("inputs")
+abort "Reusable workflow must default to Terra with medium OCR effort" unless
+  inputs.fetch("model").fetch("default") == "gpt-6.1-terra" &&
+  inputs.fetch("effort").fetch("default") == "medium" &&
+  action.fetch("inputs").fetch("model").fetch("default") == "gpt-6.1-terra" &&
+  action.fetch("inputs").fetch("effort").fetch("default") == "medium"
+abort "Draft PRs must be skipped by default" unless inputs.fetch("review_drafts").fetch("default") == false
+guard = workflow.fetch("jobs").fetch("code-review").fetch("if")
+abort "Draft guard must not block explicit comment reviews" unless
+  guard.include?("inputs.review_drafts || github.event.pull_request.draft != true") &&
+  guard.include?("github.event_name == 'issue_comment'")
+
+abort "Concurrency default must be passed through both wrappers" unless
+  inputs.fetch("review_concurrency").fetch("default") == "2" &&
+  action.fetch("inputs").fetch("review_concurrency").fetch("default") == "2" &&
+  workflow_step.fetch("with").fetch("review_concurrency").include?("inputs.review_concurrency") &&
+  action_step.fetch("with").fetch("review_concurrency").include?("inputs.review_concurrency")
+abort "Responses extra body must reach OCR" unless
+  workflow_step.fetch("with").fetch("llm_extra_body").include?("inputs.llm_extra_body") &&
+  action_step.fetch("with").fetch("llm_extra_body").include?("inputs.llm_extra_body")
+
+puts "Draft and cost controls reach OCR; outdated-thread resolution remains enabled"
 RUBY

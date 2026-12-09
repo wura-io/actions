@@ -7,7 +7,7 @@ on:
         description: OpenAI API model ID.
         type: string
         required: false
-        default: 'gpt-6.2-sol'
+        default: 'gpt-6.1-terra'
       llm_url:
         description: OpenAI-compatible API base URL.
         type: string
@@ -28,11 +28,26 @@ on:
         type: string
         required: false
         default: 'medium'
+      review_drafts:
+        description: Automatically review draft PRs (manual review commands still work).
+        type: boolean
+        required: false
+        default: false
       llm_reasoning_effort:
         description: Reasoning depth for OpenAI reasoning models (minimal, low, medium, high, max).
         type: string
         required: false
         default: ''
+      llm_extra_body:
+        description: Extra JSON body merged into LLM requests (use reasoning.effort for the Responses API).
+        type: string
+        required: false
+        default: '{}'
+      review_concurrency:
+        description: Maximum concurrent file groups (lower values reduce provider rate-limit bursts).
+        type: string
+        required: false
+        default: '2'
       sticky_summary:
         description: Update an existing summary comment in place instead of posting a new one each run.
         type: string
@@ -111,6 +126,7 @@ jobs:
       (
         (github.event_name == 'pull_request' || github.event_name == 'pull_request_target')
         && github.event.pull_request.user.type != 'Bot'
+        && (inputs.review_drafts || github.event.pull_request.draft != true)
       )
       || (
         github.event_name == 'issue_comment'
@@ -137,6 +153,8 @@ jobs:
           language: ${{ inputs.language }}
           effort: ${{ inputs.effort }}
           llm_reasoning_effort: ${{ inputs.llm_reasoning_effort }}
+          llm_extra_body: ${{ inputs.llm_extra_body }}
+          review_concurrency: ${{ inputs.review_concurrency }}
           sticky_summary: ${{ inputs.sticky_summary }}
           incremental: ${{ inputs.incremental }}
           checkpoint_range: ${{ inputs.checkpoint_range }}

@@ -10,7 +10,7 @@ inputs:
   model:
     description: OpenAI API model ID.
     required: false
-    default: 'gpt-6.2-sol'
+    default: 'gpt-6.1-terra'
   llm_url:
     description: OpenAI-compatible API base URL (OCR appends /responses or /chat/completions based on llm_protocol).
     required: false
@@ -35,6 +35,10 @@ inputs:
     description: Extra JSON body merged into LLM requests.
     required: false
     default: '{}'
+  review_concurrency:
+    description: Maximum concurrent file groups (lower values reduce provider rate-limit bursts).
+    required: false
+    default: '2'
   sticky_summary:
     description: Update an existing summary comment in place instead of posting a new one each run.
     required: false
@@ -120,6 +124,9 @@ outputs:
   comments_resolved:
     description: Number of outdated bot review threads resolved this run.
     value: ${{ steps.ocr.outputs.comments_resolved }}
+  comments_resolved_preview:
+    description: Number of eligible threads in report mode (no threads are changed).
+    value: ${{ steps.ocr.outputs.comments_resolved_preview }}
   summary_comment_url:
     description: URL of the posted/updated summary comment, if any.
     value: ${{ steps.ocr.outputs.summary_comment_url }}
@@ -156,6 +163,7 @@ runs:
         llm_protocol: ${{ inputs.llm_protocol }}
         llm_use_anthropic: 'false'
         llm_extra_body: ${{ inputs.llm_extra_body }}
+        review_concurrency: ${{ inputs.review_concurrency }}
         llm_reasoning_effort: ${{ inputs.llm_reasoning_effort }}
         language: ${{ inputs.language }}
         effort: ${{ inputs.effort }}

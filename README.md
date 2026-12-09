@@ -6,7 +6,7 @@ Composite Actions and Reusable Workflows for common GitHub flows across the `wur
 
 ### Code Review (`code-review`)
 
-AI-powered PR code review powered by [OpenCodeReview](https://open-codereview.ai) (`alibaba/open-code-review`) and preconfigured for OpenAI (`gpt-6.2-sol` over the Responses API, `PT-BR`, `medium` effort, incremental & checkpointed reviews).
+AI-powered PR code review powered by [OpenCodeReview](https://open-codereview.ai) (`alibaba/open-code-review`) and preconfigured for OpenAI (`gpt-6.1-terra` over the Responses API, `PT-BR`, `medium` OCR effort, incremental & checkpointed reviews). Terra's default model reasoning effort is also `medium`.
 
 #### Prerequisites
 
@@ -24,7 +24,7 @@ name: Code Review
 
 on:
   pull_request:
-    types: [opened, synchronize, reopened]
+    types: [opened, synchronize, reopened, ready_for_review]
   issue_comment:
     types: [created]
 
@@ -60,27 +60,27 @@ jobs:
     secrets: inherit
 ```
 
-To override defaults (e.g., model, language, effort, token budget):
+To opt into draft PR reviews or trial a different model:
 
 ```yaml
 jobs:
   code-review:
     uses: wura-io/actions/.github/workflows/code-review.yml@main
     with:
+      review_drafts: true
       model: 'gpt-6.2-sol'
-      language: 'English'
-      effort: 'high'
-      max_tokens_budget: '5000000'
+      review_concurrency: '2'
     secrets: inherit
 ```
 
 #### Triggers & Commands
 
-- **Automatic**: Runs on PR `opened`, `synchronize`, and `reopened` (including Draft PRs). Bot-authored PRs (e.g., Dependabot) are skipped automatically.
+- **Automatic**: Runs on PR `opened`, `synchronize`, `reopened`, and `ready_for_review`. Draft and bot-authored PRs are skipped by default; set `review_drafts: true` to review drafts automatically. Add `ready_for_review` to each caller so a draft gets a review even without another push.
 - **On-demand comment**:
-  - `/open-code-review` (or `@open-code-review`) — runs a review (incremental/checkpointed).
+  - `/open-code-review` (or `@open-code-review`) — runs a review (incremental/checkpointed), including on drafts when an authorized person explicitly requests one.
   - `/open-code-review full` (or `@open-code-review full`) — forces a full `merge-base..head` review.
-- **Auto-resolving outdated threads**: Enabled by default. The calling job needs `contents: write` to resolve threads (not just `pull-requests: write`); grant it only to the review job, as above. Use `resolve_outdated: 'report'` to preview or `'false'` to disable. Only the bot's outdated threads without human replies or overlapping current findings are eligible; current threads still need review.
+- **Auto-resolving outdated threads**: Enabled by default. The calling job needs `contents: write` to resolve threads (not just `pull-requests: write`); grant it only to the review job, as above. Use `resolve_outdated: 'report'` to preview or `'false'` to disable. Only the bot's outdated threads without human replies or overlapping current findings are eligible; current threads still need review. OCR does not resolve on a zero-finding or failed run, and does not retroactively clean merged PRs. Do not call the full action a second time solely to clean threads: that would run another paid review.
+- **Cost controls**: The default limits each review to two concurrent file groups (upstream defaults to eight), which may reduce provider rate-limit bursts but can increase runtime. The 3M-token budget is a soft per-run limit, not a daily dollar cap; keep a separate API key/project spend guardrail. See [the comparison protocol](docs/code-review-evaluation.md) before changing model or effort defaults.
 - **Public repos / fork PRs**: Use `pull_request` for private org repos. If a public repo needs reviews on fork PRs, use `pull_request_target` and allow it in **Settings → Actions → Policies**.
 
 #### Option B: Composite Action
@@ -106,12 +106,15 @@ jobs:
 | Input | Default | Description |
 |-------|---------|-------------|
 | `openai_api_key` | *(required)* | OpenAI API key (composite action only; reusable workflow uses `secrets.OPENAI_API_KEY`) |
-| `model` | `gpt-6.2-sol` | OpenAI API model ID |
+| `model` | `gpt-6.1-terra` | OpenAI API model ID |
 | `llm_url` | `https://api.openai.com/v1` | OpenAI-compatible API base URL |
 | `llm_protocol` | `openai-responses` | LLM protocol (`openai-responses`, `openai`, `anthropic`) |
 | `language` | `PT-BR` | Review output language |
 | `effort` | `medium` | Review effort preset (`low`, `medium`, `high`) |
-| `llm_reasoning_effort` | `''` | Reasoning depth (`minimal`, `low`, `medium`, `high`, `max`) |
+| `review_drafts` | `false` | Automatically review draft PRs (reusable workflow only; manual commands remain available) |
+| `llm_reasoning_effort` | `''` | Upstream OpenAI-compatible setting; for Responses use `llm_extra_body` instead |
+| `llm_extra_body` | `'{}'` | Extra JSON request body; Responses reasoning uses `{"reasoning":{"effort":"low"}}` |
+| `review_concurrency` | `'2'` | Concurrent OCR file groups (lower reduces bursts, increases latency) |
 | `sticky_summary` | `'true'` | Update existing summary comment in place |
 | `incremental` | `'true'` | Only post non-overlapping inline comments |
 | `checkpoint_range` | `'true'` | Review only commits since the last recorded checkpoint |
