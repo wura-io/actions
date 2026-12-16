@@ -5,10 +5,34 @@ composite actions are internal implementation details, not consumer entry points
 
 ## Available Workflows
 
+### Runners and tool versions
+
+All reusable workflows accept `runner` as JSON: omit it for `"ubuntu-latest"`,
+or pass an array of labels such as `'["self-hosted","macOS","ARM64"]'`.
+Callers can use a repository variable (for example,
+`runner: ${{ vars.CI_RUNNER || '"ubuntu-latest"' }}`) to switch hosts without
+editing the workflow. Configure jobs independently; authorize self-hosted
+runners for the calling repository.
+
+The workflows install mise with a pinned `jdx/mise-action`. For Bun CI and
+release, declare tools in the caller's `mise.toml` and commit a `mise.lock`
+for the required platforms (`linux-x64`, `linux-arm64`, `macos-arm64`).
+`bun/setup` installs the caller's configuration and checks that Bun matches
+`packageManager`. Security and review jobs do not execute untrusted PR tool
+configurations with review credentials. Tool install caching is disabled so
+shared caches cannot substitute unverified installed binaries.
+
+mise installs CLI tools, not the Docker daemon or the GitHub Actions agent.
+For Testcontainers, image tests, ZAP and Semgrep, keep a reachable Docker
+daemon and images compatible with the runner's architecture (including macOS).
+Check network, volumes and Buildx on the Mac mini before assigning Docker-heavy
+jobs to it; self-hosted execution still depends on that provisioning.
+
 ### Bun CI (`bun-ci`)
 
-Pin `packageManager` to `bun@x.y.z` and commit the lockfile. Each job checks
-out the caller, sets up Node 24 and Bun, installs with `--frozen-lockfile`
+Pin `packageManager` to `bun@x.y.z` and declare the same Bun version in
+`mise.toml`. Each job checks out the caller, installs tools via mise, installs
+dependencies with `--frozen-lockfile`
 and uploads the script log even on failure. Keep credentials out of test output.
 
 ```yaml
@@ -32,6 +56,7 @@ analysis when `docker_image` is set.
 For Vitest, configure `reporters: ["default", "json"]` and
 `outputFile: process.env.WURA_TEST_REPORT` when that variable is set.
 `require_vitest_results` defaults to `false` for scripts without tests.
+Pass `runner` to select a different host for both quality and Docker suites.
 
 ### Docker Release (`release-docker`)
 
@@ -39,6 +64,8 @@ Compute the next semantic version from conventional commits with
 `semantic-release`, update `CHANGELOG.md`, create the git tag and GitHub
 Release, build and push to GHCR (`ghcr.io`), scan the published image with
 Trivy, and attach the CycloneDX SBOM and immutable digest to the release.
+The release action installs Node 26.15.0, jq and gh through mise instead of
+using binaries supplied by the runner.
 
 ```yaml
 on:

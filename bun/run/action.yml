@@ -25,10 +25,10 @@ runs:
       run: |
         mkdir "$RUNNER_TEMP/wura-ci"
         [[ "$SCRIPT" =~ ^[a-zA-Z0-9][a-zA-Z0-9:_-]*$ ]]
-        jq -e --arg script "$SCRIPT" '.scripts[$script] | type == "string"' package.json >/dev/null
-        bun run "$SCRIPT" 2>&1 | tee "$RUNNER_TEMP/wura-ci/run.log"
+        mise exec -- bun -e 'if (typeof require("./package.json").scripts?.[Bun.env.SCRIPT] !== "string") process.exit(1)'
+        mise exec -- bun run "$SCRIPT" 2>&1 | tee "$RUNNER_TEMP/wura-ci/run.log"
         if [[ "$REQUIRE_RESULTS" == true ]]; then
-          jq -e '.numPassedTests | type == "number" and . > 0' "$WURA_TEST_REPORT" >/dev/null || {
+          mise exec -- bun -e 'const count = (await Bun.file(Bun.env.WURA_TEST_REPORT).json()).numPassedTests; if (typeof count !== "number" || count < 1) process.exit(1)' >/dev/null || {
             echo "::error::Expected a Vitest report with at least one passing test"
             exit 1
           }

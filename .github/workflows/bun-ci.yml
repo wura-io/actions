@@ -3,6 +3,10 @@ name: Bun CI (Reusable)
 on:
   workflow_call:
     inputs:
+      runner:
+        description: 'JSON runner label or array of self-hosted labels (e.g. ["self-hosted","macOS","ARM64"]).'
+        type: string
+        default: '"ubuntu-latest"'
       quality_script:
         description: Docker-free package script to run before Docker suites.
         type: string
@@ -25,7 +29,7 @@ permissions:
 
 jobs:
   quality:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(inputs.runner) }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -43,7 +47,7 @@ jobs:
     needs: quality
     if: fromJSON(inputs.docker_suites)[0] != null
     name: ${{ matrix.suite }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(inputs.runner) }}
     timeout-minutes: 20
     strategy:
       fail-fast: false

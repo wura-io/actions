@@ -29,9 +29,13 @@ runs:
         LOWEST_EFFICIENCY: ${{ inputs.lowest_efficiency }}
         HIGHEST_WASTED_PERCENT: ${{ inputs.highest_wasted_percent }}
       run: |
+        archive="$RUNNER_TEMP/wura-dive-image.tar"
+        trap 'rm -f "$archive"' EXIT
+        docker save "$IMAGE" --output "$archive"
         docker run --rm \
-          -v /var/run/docker.sock:/var/run/docker.sock \
-          "wagoodman/dive:${DIVE_VERSION}" "$IMAGE" \
+          -v "${archive}:/tmp/image.tar:ro" \
+          "wagoodman/dive:${DIVE_VERSION}" /tmp/image.tar \
+          --source docker-archive \
           --ci \
           --lowestEfficiency "$LOWEST_EFFICIENCY" \
           --highestUserWastedPercent "$HIGHEST_WASTED_PERCENT"

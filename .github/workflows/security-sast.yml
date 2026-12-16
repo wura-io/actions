@@ -3,6 +3,10 @@ name: Security Scan — SAST (Reusable)
 on:
   workflow_call:
     inputs:
+      runner:
+        description: 'JSON runner label or array of self-hosted labels (e.g. ["self-hosted","macOS","ARM64"]).'
+        type: string
+        default: '"ubuntu-latest"'
       enable_semgrep:
         description: Run Semgrep SAST job ('true' or 'false').
         type: string
@@ -177,7 +181,7 @@ on:
 jobs:
   semgrep:
     name: Semgrep (SAST)
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(inputs.runner) }}
     timeout-minutes: 20
     if: inputs.enable_semgrep == 'true'
     steps:
@@ -186,6 +190,16 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: '2026.12.10'
+          install: false
+          cache: false
+      - name: Set up jq
+        shell: bash
+        run: |
+          mise install jq@1.8.1
+          echo "$(mise where jq@1.8.1)/bin" >> "$GITHUB_PATH"
 
       - name: Run Semgrep SAST
         uses: wura-io/actions/security/sast@main
@@ -220,7 +234,7 @@ jobs:
 
   trivy:
     name: Trivy (SCA & IaC)
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(inputs.runner) }}
     timeout-minutes: 20
     if: inputs.enable_trivy == 'true'
     steps:
@@ -228,6 +242,16 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: '2026.12.10'
+          install: false
+          cache: false
+      - name: Set up jq
+        shell: bash
+        run: |
+          mise install jq@1.8.1
+          echo "$(mise where jq@1.8.1)/bin" >> "$GITHUB_PATH"
 
       - name: Run Trivy scan
         uses: wura-io/actions/security/sast@main
@@ -266,7 +290,7 @@ jobs:
 
   trufflehog:
     name: TruffleHog (Secrets)
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(inputs.runner) }}
     timeout-minutes: 15
     if: inputs.enable_trufflehog == 'true'
     steps:
@@ -275,6 +299,16 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: '2026.12.10'
+          install: false
+          cache: false
+      - name: Set up jq
+        shell: bash
+        run: |
+          mise install jq@1.8.1
+          echo "$(mise where jq@1.8.1)/bin" >> "$GITHUB_PATH"
 
       - name: Run TruffleHog secret scan
         uses: wura-io/actions/security/sast@main
@@ -305,7 +339,7 @@ jobs:
 
   pr-comment:
     name: SAST PR Summary
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(inputs.runner) }}
     timeout-minutes: 5
     needs: [semgrep, trivy, trufflehog]
     if: >-

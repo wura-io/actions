@@ -3,6 +3,9 @@ description: Lint the Dockerfile and validate the Compose configuration.
 runs:
   using: composite
   steps:
-    - uses: hadolint/hadolint-action@2332a7b74a6de0dda2e2221d575162eba76ba5e5 # v3.3.0
-    - shell: bash
-      run: docker compose config --quiet
+    - name: Lint Dockerfile
+      shell: bash
+      run: mise exec hadolint@2.14.0 -- hadolint Dockerfile
+    - name: Validate Compose
+      shell: bash
+      run: mise exec docker-compose@2.40.3 -- docker-compose config --quiet

@@ -33,11 +33,6 @@ outputs:
 runs:
   using: composite
   steps:
-    - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
-      with:
-        node-version: '26'
-        package-manager-cache: false
-
     - name: Run semantic-release
       id: release
       shell: bash
@@ -49,7 +44,7 @@ runs:
       run: |
         sr_dir="$RUNNER_TEMP/wura-semantic-release"
         mkdir -p "$sr_dir"
-        npm install --prefix "$sr_dir" --no-save \
+        mise exec node@26.15.0 -- npm install --prefix "$sr_dir" --no-save \
           semantic-release@26.0.2 \
           @semantic-release/changelog@8.0.0 \
           @semantic-release/git@12.0.0 \
@@ -60,7 +55,7 @@ runs:
 
         # Use a temporary config with exec output hooks; extend consumer config if present.
         cfg="$sr_dir/releaserc.json"
-        jq -n \
+        mise exec jq@1.8.1 -- jq -n \
           --arg branch "$RELEASE_BRANCH" \
           --arg changelog "$CHANGELOG_FILE" \
           --arg tagFormat "$TAG_FORMAT" \
@@ -82,4 +77,4 @@ runs:
             ]
           }' > "$cfg"
 
-        NODE_PATH="$sr_dir/node_modules" "$sr_dir/node_modules/.bin/semantic-release" --extends "$cfg"
+        NODE_PATH="$sr_dir/node_modules" mise exec node@26.15.0 -- "$sr_dir/node_modules/.bin/semantic-release" --extends "$cfg"
