@@ -65,12 +65,29 @@ For Vitest, configure `reporters: ["default", "json"]` and
 `require_vitest_results` defaults to `false` for scripts without tests.
 Pass `runner` to select a different host for both quality and Docker suites.
 
+### Docker Security (`docker-security`)
+
+CI builds the final Dockerfile into the runner's local daemon and scans it
+with Trivy before any registry push. The scan emits a CycloneDX SBOM as a CI
+artifact and fails on fixable HIGH/CRITICAL findings by default. It does not
+need `packages: write`.
+
+```yaml
+jobs:
+  docker_security:
+    uses: wura-io/actions/.github/workflows/docker-security.yml@main
+    with:
+      runner: '["self-hosted","macOS","ARM64"]'
+```
+
 ### Docker Release (`release-docker`)
 
 Compute the next semantic version from conventional commits with
 `semantic-release`, update `CHANGELOG.md`, create the git tag and GitHub
-Release, build and push to GHCR (`ghcr.io`), scan the published image with
-Trivy, and attach the CycloneDX SBOM and immutable digest to the release.
+Release, build and push to GHCR (`ghcr.io`), and attach the immutable digest
+to the release. The consumer must gate this workflow on a successful CI run
+of the same `main` commit (including Docker Security); pass that SHA as
+`validated_sha`. A stale or failed CI run cannot publish a new release.
 The release action installs Node 26.15.0, jq and gh through mise instead of
 using binaries supplied by the runner.
 The image defaults to the runner's native architecture (`linux/arm64` on an
@@ -86,12 +103,14 @@ after the original `GITHUB_SHA`. It skips recovery when the digest asset exists.
 If the version tag is already in GHCR, the rerun reuses its immutable digest
 instead of pushing it again; a missing tag is built normally. If the registry
 cannot be queried, the job fails rather than blindly overwriting the tag.
-The optional default `.trivyignore.yaml` is used only when present; explicitly
-configured missing ignore files fail the scan.
+The Docker Security workflow uses the optional default `.trivyignore.yaml` only
+when present; explicitly configured missing ignore files fail the scan.
 
 ```yaml
 on:
-  push:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
     branches: [main]
 
 permissions:
@@ -100,7 +119,13 @@ permissions:
 
 jobs:
   release:
+    if: >-
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
     uses: wura-io/actions/.github/workflows/release-docker.yml@main
+    with:
+      validated_sha: ${{ github.event.workflow_run.head_sha }}
 ```
 
 ### Code Review (`code-review`)

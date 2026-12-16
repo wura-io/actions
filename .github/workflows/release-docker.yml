@@ -32,23 +32,28 @@ on:
         type: string
         required: false
         default: 'v${version}'
+      validated_sha:
+        description: Commit SHA approved by CI on main; release fails if main advanced.
+        type: string
+        required: false
+        default: ''
       severity:
-        description: Comma-separated Trivy severities to enforce.
+        description: Deprecated; configure the Docker Security CI workflow instead.
         type: string
         required: false
         default: 'CRITICAL,HIGH'
       ignore_unfixed:
-        description: Ignore unfixed vulnerabilities ('true' or 'false').
+        description: Deprecated; configure the Docker Security CI workflow instead.
         type: string
         required: false
         default: 'true'
       fail_on_findings:
-        description: Fail on policy-matching vulnerabilities ('true' or 'false').
+        description: Deprecated; configure the Docker Security CI workflow instead.
         type: string
         required: false
         default: 'true'
       trivyignores:
-        description: Path to .trivyignore or .trivyignore.yaml with owner/expiry exceptions.
+        description: Deprecated; configure the Docker Security CI workflow instead.
         type: string
         required: false
         default: '.trivyignore.yaml'
@@ -83,6 +88,24 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+      - name: Confirm the CI-approved main commit
+        if: inputs.validated_sha != ''
+        shell: bash
+        env:
+          VALIDATED_SHA: ${{ inputs.validated_sha }}
+        run: |
+          head=$(git rev-parse HEAD)
+          test "$(git rev-parse origin/main)" = "$head"
+          if [[ "$head" == "$VALIDATED_SHA" ]]; then exit 0; fi
+          # A rerun may see only the changelog commit created by the original attempt.
+          if [[ "${GITHUB_RUN_ATTEMPT:-1}" -gt 1 ]] &&
+             [[ "$(git rev-parse "$head^")" == "$VALIDATED_SHA" ]] &&
+             [[ "$(git log -1 --format=%s)" =~ ^chore\(release\):\ [0-9]+\.[0-9]+\.[0-9]+\ \[skip\ ci\]$ ]] &&
+             [[ -n "$(git tag --points-at "$head")" ]]; then
+            exit 0
+          fi
+          echo "main no longer points to the CI-approved commit" >&2
+          exit 1
       - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
         with:
           version: '2026.12.10'
@@ -92,6 +115,7 @@ jobs:
         uses: wura-io/actions/github/release@main
         with:
           tag_format: ${{ inputs.tag_format }}
+          source_sha: ${{ inputs.validated_sha }}
 
       - id: docker_release
         if: steps.gh_release.outputs.created == 'true'
@@ -103,20 +127,17 @@ jobs:
           platforms: ${{ inputs.platforms != '' && inputs.platforms || (runner.arch == 'ARM64' && 'linux/arm64' || 'linux/amd64') }}
           version: ${{ steps.gh_release.outputs.version }}
 
-      - if: steps.gh_release.outputs.created == 'true'
-        uses: wura-io/actions/docker/security@main
-        with:
-          image_ref: ${{ steps.docker_release.outputs.image_ref }}
-          severity: ${{ inputs.severity }}
-          ignore_unfixed: ${{ inputs.ignore_unfixed }}
-          fail_on_findings: ${{ inputs.fail_on_findings }}
-          trivyignores: ${{ inputs.trivyignores }}
-          artifact_name: docker-security-inventory-${{ github.run_attempt }}
+      - name: Record immutable image reference
+        if: steps.gh_release.outputs.created == 'true'
+        shell: bash
+        env:
+          IMAGE_REF: ${{ steps.docker_release.outputs.image_ref }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/wura-docker-release"
+          printf '%s\n' "$IMAGE_REF" > "$RUNNER_TEMP/wura-docker-release/image-digest.txt"
 
       - if: steps.gh_release.outputs.created == 'true'
         uses: wura-io/actions/github/release-assets@main
         with:
           tag: ${{ steps.gh_release.outputs.tag }}
-          files: >-
-            ${{ runner.temp }}/wura-docker-security/sbom.cdx.json
-            ${{ runner.temp }}/wura-docker-security/image-digest.txt
+          files: ${{ runner.temp }}/wura-docker-release/image-digest.txt

@@ -35,12 +35,16 @@ chmod +x "$tmp/bin/gh"
 
 run_recovery() (
   cd "$tmp"
-  PATH="$tmp/bin:$PATH" GITHUB_SHA="$original" GITHUB_REPOSITORY=wura-io/lextech-api \
+  PATH="$tmp/bin:$PATH" GITHUB_SHA="${EVENT_SHA:-$original}" \
+    RELEASE_SOURCE_SHA="${SOURCE_SHA:-}" GITHUB_REPOSITORY=wura-io/lextech-api \
     TAG_FORMAT='v${version}' GITHUB_OUTPUT="$tmp/outputs" GITHUB_RUN_ATTEMPT="$1" \
     bash "$OLDPWD/github/release/recover.sh"
 )
 
 run_recovery 2
+printf 'created=true\nversion=1.0.0\ntag=v1.0.0\n' | cmp - "$tmp/outputs"
+: > "$tmp/outputs"
+EVENT_SHA=not-the-source SOURCE_SHA="$original" run_recovery 2
 printf 'created=true\nversion=1.0.0\ntag=v1.0.0\n' | cmp - "$tmp/outputs"
 : > "$tmp/outputs"
 if run_recovery 1; then echo "First attempt should not recover" >&2; exit 1; fi

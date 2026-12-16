@@ -1,0 +1,72 @@
+name: Docker Security (Reusable)
+
+on:
+  workflow_call:
+    inputs:
+      runner:
+        description: 'JSON runner label or array of self-hosted labels.'
+        type: string
+        default: '"ubuntu-latest"'
+      image_name:
+        description: Local image tag to build and scan without publishing.
+        type: string
+        default: 'ci-image:scan'
+      context:
+        description: Docker build context path.
+        type: string
+        default: '.'
+      file:
+        description: Path to Dockerfile.
+        type: string
+        default: './Dockerfile'
+      severity:
+        description: Comma-separated Trivy severities to enforce.
+        type: string
+        default: 'CRITICAL,HIGH'
+      ignore_unfixed:
+        description: Ignore unfixed vulnerabilities ('true' or 'false').
+        type: string
+        default: 'true'
+      fail_on_findings:
+        description: Fail on policy-matching vulnerabilities ('true' or 'false').
+        type: string
+        default: 'true'
+      trivyignores:
+        description: Optional path to Trivy exceptions with owner and expiry.
+        type: string
+        default: '.trivyignore.yaml'
+
+permissions:
+  contents: read
+
+jobs:
+  scan:
+    runs-on: ${{ fromJSON(inputs.runner) }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: '2026.12.10'
+          cache: false
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+        with:
+          version: v0.39.1
+          driver: docker
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        with:
+          context: ${{ inputs.context }}
+          file: ${{ inputs.file }}
+          load: true
+          push: false
+          tags: ${{ inputs.image_name }}
+      - uses: wura-io/actions/docker/security@main
+        with:
+          image_ref: ${{ inputs.image_name }}
+          severity: ${{ inputs.severity }}
+          ignore_unfixed: ${{ inputs.ignore_unfixed }}
+          fail_on_findings: ${{ inputs.fail_on_findings }}
+          trivyignores: ${{ inputs.trivyignores }}
+          artifact_name: docker-security-inventory-${{ github.run_attempt }}

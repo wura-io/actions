@@ -6,7 +6,7 @@ set -euo pipefail
 
 while IFS= read -r tag; do
   commit=$(git rev-parse "$tag^{commit}")
-  [[ "$(git rev-list --parents -n 1 "$commit")" == "$commit $GITHUB_SHA" ]] || continue
+  [[ "$(git rev-list --parents -n 1 "$commit")" == "$commit ${RELEASE_SOURCE_SHA:-$GITHUB_SHA}" ]] || continue
 
   subject=$(git show -s --format=%s "$commit")
   [[ "$subject" =~ ^chore\(release\):\ ([0-9]+\.[0-9]+\.[0-9]+)\ \[skip\ ci\]$ ]] || continue
