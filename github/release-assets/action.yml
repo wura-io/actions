@@ -1,0 +1,27 @@
+name: Wura.io GitHub Release Assets
+description: Upload artifact files to an existing GitHub Release.
+
+inputs:
+  tag:
+    description: Existing release tag name.
+    required: true
+  files:
+    description: Space- or newline-separated file paths or globs to upload.
+    required: true
+  token:
+    description: GitHub token with contents:write permission.
+    required: false
+    default: ${{ github.token }}
+
+runs:
+  using: composite
+  steps:
+    - name: Upload release assets
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        TAG: ${{ inputs.tag }}
+        FILES: ${{ inputs.files }}
+      run: |
+        read -ra file_args <<< "$FILES"
+        gh release upload "$TAG" "${file_args[@]}" --clobber

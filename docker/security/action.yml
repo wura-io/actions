@@ -1,0 +1,73 @@
+name: Wura.io Docker image security
+description: Scan a final Docker image with Trivy, enforce advisory policy, and retain SBOM and digest.
+
+inputs:
+  image_ref:
+    description: Target image reference (name:tag or name@sha256:digest).
+    required: true
+  severity:
+    description: Comma-separated severities to report and enforce.
+    required: false
+    default: 'CRITICAL,HIGH'
+  ignore_unfixed:
+    description: Ignore vulnerabilities without an available fix ('true' or 'false').
+    required: false
+    default: 'true'
+  fail_on_findings:
+    description: Fail when vulnerabilities matching policy are found ('true' or 'false').
+    required: false
+    default: 'true'
+  trivyignores:
+    description: Path to .trivyignore or .trivyignore.yaml with owner/expiry exceptions.
+    required: false
+    default: '.trivyignore.yaml'
+  trivy_version:
+    description: Trivy CLI version installed by aquasecurity/trivy-action.
+    required: false
+    default: 'v0.70.0'
+  artifact_name:
+    description: Artifact name for retained SBOM and image digest.
+    required: false
+    default: 'docker-security-inventory'
+
+runs:
+  using: composite
+  steps:
+    - name: Prepare inventory directory
+      shell: bash
+      env:
+        IMAGE_REF: ${{ inputs.image_ref }}
+      run: |
+        mkdir -p "$RUNNER_TEMP/wura-docker-security"
+        printf '%s\n' "$IMAGE_REF" > "$RUNNER_TEMP/wura-docker-security/image-digest.txt"
+
+    - name: Generate CycloneDX SBOM
+      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+      with:
+        scan-type: image
+        image-ref: ${{ inputs.image_ref }}
+        format: cyclonedx
+        output: ${{ runner.temp }}/wura-docker-security/sbom.cdx.json
+        version: ${{ inputs.trivy_version }}
+
+    - name: Scan image vulnerabilities
+      id: scan
+      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+      with:
+        scan-type: image
+        image-ref: ${{ inputs.image_ref }}
+        scanners: vuln
+        severity: ${{ inputs.severity }}
+        ignore-unfixed: ${{ inputs.ignore_unfixed }}
+        trivyignores: ${{ inputs.trivyignores }}
+        exit-code: ${{ inputs.fail_on_findings == 'true' && '1' || '0' }}
+        format: table
+        version: ${{ inputs.trivy_version }}
+
+    - name: Upload SBOM and image digest
+      if: always()
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.artifact_name }}
+        path: ${{ runner.temp }}/wura-docker-security/
+        if-no-files-found: error

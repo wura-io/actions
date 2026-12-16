@@ -1,0 +1,86 @@
+name: Wura.io Docker release
+description: Build once and push a Docker image to GHCR, returning its immutable digest.
+
+inputs:
+  image_name:
+    description: Image name under ghcr.io (defaults to owner/repo).
+    required: false
+    default: ${{ github.repository }}
+  context:
+    description: Docker build context path.
+    required: false
+    default: '.'
+  file:
+    description: Path to Dockerfile.
+    required: false
+    default: './Dockerfile'
+  platforms:
+    description: Target platforms for buildx.
+    required: false
+    default: 'linux/amd64'
+  push:
+    description: Push image to ghcr.io ('true' or 'false').
+    required: false
+    default: 'true'
+  version:
+    description: Optional semantic version tag to include (e.g. 1.2.3).
+    required: false
+    default: ''
+  token:
+    description: Token with packages:write permission for ghcr.io.
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  image:
+    description: Lowercase registry image name (ghcr.io/owner/repo).
+    value: ${{ steps.meta.outputs.tags != '' && format('ghcr.io/{0}', steps.name.outputs.lowercase) || '' }}
+  digest:
+    description: Immutable image manifest digest (sha256:...).
+    value: ${{ steps.build.outputs.digest }}
+  image_ref:
+    description: Full immutable image reference (ghcr.io/owner/repo@sha256:...).
+    value: ${{ format('ghcr.io/{0}@{1}', steps.name.outputs.lowercase, steps.build.outputs.digest) }}
+
+runs:
+  using: composite
+  steps:
+    - name: Normalize image name
+      id: name
+      shell: bash
+      env:
+        IMAGE_NAME: ${{ inputs.image_name }}
+      run: echo "lowercase=${IMAGE_NAME,,}" >> "$GITHUB_OUTPUT"
+
+    - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+
+    - if: inputs.push == 'true'
+      uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4
+      with:
+        registry: ghcr.io
+        username: ${{ github.actor }}
+        password: ${{ inputs.token }}
+
+    - name: Extract Docker metadata
+      id: meta
+      uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6
+      with:
+        images: ghcr.io/${{ steps.name.outputs.lowercase }}
+        tags: |
+          type=sha,prefix=
+          type=ref,event=branch
+          type=semver,pattern={{version}}
+          type=raw,value=${{ inputs.version }},enable=${{ inputs.version != '' }}
+
+    - name: Build and push image
+      id: build
+      uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+      with:
+        context: ${{ inputs.context }}
+        file: ${{ inputs.file }}
+        platforms: ${{ inputs.platforms }}
+        push: ${{ inputs.push == 'true' }}
+        tags: ${{ steps.meta.outputs.tags }}
+        labels: ${{ steps.meta.outputs.labels }}
+        cache-from: type=gha
+        cache-to: type=gha,mode=max

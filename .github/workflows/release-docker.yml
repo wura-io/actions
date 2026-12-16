@@ -1,0 +1,113 @@
+name: Release Docker (Reusable)
+
+on:
+  workflow_call:
+    inputs:
+      image_name:
+        description: Image name under ghcr.io (defaults to owner/repo).
+        type: string
+        required: false
+        default: ${{ github.repository }}
+      context:
+        description: Docker build context path.
+        type: string
+        required: false
+        default: '.'
+      file:
+        description: Path to Dockerfile.
+        type: string
+        required: false
+        default: './Dockerfile'
+      platforms:
+        description: Target platforms for buildx.
+        type: string
+        required: false
+        default: 'linux/amd64'
+      tag_format:
+        description: Semantic tag format template.
+        type: string
+        required: false
+        default: 'v${version}'
+      severity:
+        description: Comma-separated Trivy severities to enforce.
+        type: string
+        required: false
+        default: 'CRITICAL,HIGH'
+      ignore_unfixed:
+        description: Ignore unfixed vulnerabilities ('true' or 'false').
+        type: string
+        required: false
+        default: 'true'
+      fail_on_findings:
+        description: Fail on policy-matching vulnerabilities ('true' or 'false').
+        type: string
+        required: false
+        default: 'true'
+      trivyignores:
+        description: Path to .trivyignore or .trivyignore.yaml with owner/expiry exceptions.
+        type: string
+        required: false
+        default: '.trivyignore.yaml'
+    outputs:
+      tag:
+        description: Created release tag.
+        value: ${{ jobs.release.outputs.tag }}
+      image:
+        description: Lowercase GHCR image name.
+        value: ${{ jobs.release.outputs.image }}
+      digest:
+        description: Immutable image manifest digest.
+        value: ${{ jobs.release.outputs.digest }}
+      image_ref:
+        description: Full immutable image reference (image@digest).
+        value: ${{ jobs.release.outputs.image_ref }}
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      tag: ${{ steps.gh_release.outputs.tag }}
+      image: ${{ steps.docker_release.outputs.image }}
+      digest: ${{ steps.docker_release.outputs.digest }}
+      image_ref: ${{ steps.docker_release.outputs.image_ref }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - id: gh_release
+        uses: wura-io/actions/github/release@main
+        with:
+          tag_format: ${{ inputs.tag_format }}
+
+      - id: docker_release
+        if: steps.gh_release.outputs.created == 'true'
+        uses: wura-io/actions/docker/release@main
+        with:
+          image_name: ${{ inputs.image_name }}
+          context: ${{ inputs.context }}
+          file: ${{ inputs.file }}
+          platforms: ${{ inputs.platforms }}
+          version: ${{ steps.gh_release.outputs.version }}
+
+      - if: steps.gh_release.outputs.created == 'true'
+        uses: wura-io/actions/docker/security@main
+        with:
+          image_ref: ${{ steps.docker_release.outputs.image_ref }}
+          severity: ${{ inputs.severity }}
+          ignore_unfixed: ${{ inputs.ignore_unfixed }}
+          fail_on_findings: ${{ inputs.fail_on_findings }}
+          trivyignores: ${{ inputs.trivyignores }}
+
+      - if: steps.gh_release.outputs.created == 'true'
+        uses: wura-io/actions/github/release-assets@main
+        with:
+          tag: ${{ steps.gh_release.outputs.tag }}
+          files: >-
+            ${{ runner.temp }}/wura-docker-security/sbom.cdx.json
+            ${{ runner.temp }}/wura-docker-security/image-digest.txt

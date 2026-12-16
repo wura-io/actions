@@ -33,6 +33,27 @@ For Vitest, configure `reporters: ["default", "json"]` and
 `outputFile: process.env.WURA_TEST_REPORT` when that variable is set.
 `require_vitest_results` defaults to `false` for scripts without tests.
 
+### Docker Release (`release-docker`)
+
+Compute the next semantic version from conventional commits with
+`semantic-release`, update `CHANGELOG.md`, create the git tag and GitHub
+Release, build and push to GHCR (`ghcr.io`), scan the published image with
+Trivy, and attach the CycloneDX SBOM and immutable digest to the release.
+
+```yaml
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  release:
+    uses: wura-io/actions/.github/workflows/release-docker.yml@main
+```
+
 ### Code Review (`code-review`)
 
 AI-powered PR code review powered by [OpenCodeReview](https://open-codereview.ai) (`alibaba/open-code-review`) and preconfigured for OpenAI (`gpt-6.1-terra` over the Responses API, `PT-BR`, `medium` OCR effort, incremental & checkpointed reviews). Terra's default model reasoning effort is also `medium`.

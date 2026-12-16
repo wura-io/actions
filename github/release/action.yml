@@ -1,0 +1,85 @@
+name: Wura.io GitHub Semantic Release
+description: Run semantic-release with conventional commits, generate CHANGELOG.md, create git tag, and publish a GitHub Release.
+
+inputs:
+  branch:
+    description: Branch to release from.
+    required: false
+    default: 'main'
+  changelog_file:
+    description: Changelog file path to generate and commit.
+    required: false
+    default: 'CHANGELOG.md'
+  tag_format:
+    description: Tag format template for semantic-release.
+    required: false
+    default: 'v${version}'
+  token:
+    description: GitHub token with contents:write permission.
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  created:
+    description: Whether a new release was created ('true' or 'false').
+    value: ${{ steps.release.outputs.created }}
+  version:
+    description: Semantic version without prefix (e.g. 1.2.3).
+    value: ${{ steps.release.outputs.version }}
+  tag:
+    description: Full git tag (e.g. v1.2.3).
+    value: ${{ steps.release.outputs.tag }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+      with:
+        node-version: '26'
+        package-manager-cache: false
+
+    - name: Run semantic-release
+      id: release
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ inputs.token }}
+        RELEASE_BRANCH: ${{ inputs.branch }}
+        CHANGELOG_FILE: ${{ inputs.changelog_file }}
+        TAG_FORMAT: ${{ inputs.tag_format }}
+      run: |
+        sr_dir="$RUNNER_TEMP/wura-semantic-release"
+        mkdir -p "$sr_dir"
+        npm install --prefix "$sr_dir" --no-save \
+          semantic-release@26.0.2 \
+          @semantic-release/changelog@8.0.0 \
+          @semantic-release/git@12.0.0 \
+          @semantic-release/exec@8.0.0 \
+          conventional-changelog-conventionalcommits@10.4.1
+
+        echo "created=false" >> "$GITHUB_OUTPUT"
+
+        # Use a temporary config with exec output hooks; extend consumer config if present.
+        cfg="$sr_dir/releaserc.json"
+        jq -n \
+          --arg branch "$RELEASE_BRANCH" \
+          --arg changelog "$CHANGELOG_FILE" \
+          --arg tagFormat "$TAG_FORMAT" \
+          '{
+            branches: [$branch],
+            tagFormat: $tagFormat,
+            plugins: [
+              ["@semantic-release/commit-analyzer", { preset: "conventionalcommits" }],
+              ["@semantic-release/release-notes-generator", { preset: "conventionalcommits" }],
+              ["@semantic-release/changelog", { changelogFile: $changelog }],
+              ["@semantic-release/git", {
+                assets: [$changelog],
+                message: "chore(release): ${nextRelease.version} [skip ci]\n\n${nextRelease.notes}"
+              }],
+              "@semantic-release/github",
+              ["@semantic-release/exec", {
+                successCmd: "printf \"created=true\\nversion=%s\\ntag=%s\\n\" \"${nextRelease.version}\" \"${nextRelease.gitTag}\" >> \"$GITHUB_OUTPUT\""
+              }]
+            ]
+          }' > "$cfg"
+
+        NODE_PATH="$sr_dir/node_modules" "$sr_dir/node_modules/.bin/semantic-release" --extends "$cfg"
