@@ -73,6 +73,18 @@ Release, build and push to GHCR (`ghcr.io`), scan the published image with
 Trivy, and attach the CycloneDX SBOM and immutable digest to the release.
 The release action installs Node 26.15.0, jq and gh through mise instead of
 using binaries supplied by the runner.
+The image defaults to the runner's native architecture (`linux/arm64` on an
+ARM64 Mac, `linux/amd64` on x64). Set `platforms` explicitly only when the
+builder supports the requested target. The release builder uses the daemon's
+BuildKit, as in the image CI suite; exporting the GitHub Actions cache requires
+the daemon's containerd image store.
+
+If a release created a tag but failed before uploading its image digest, rerun
+**all jobs** of the failed run (not only failed jobs). The rerun resumes only a
+published release whose tag points to the generated changelog commit immediately
+after the original `GITHUB_SHA`. It skips recovery when the digest asset exists.
+Check that no image tag has already been published before rerunning, to avoid
+overwriting an existing GHCR tag.
 
 ```yaml
 on:

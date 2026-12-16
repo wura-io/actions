@@ -42,6 +42,18 @@ runs:
         CHANGELOG_FILE: ${{ inputs.changelog_file }}
         TAG_FORMAT: ${{ inputs.tag_format }}
       run: |
+        echo "created=false" >> "$GITHUB_OUTPUT"
+
+        if [ "${GITHUB_RUN_ATTEMPT:-1}" != 1 ]; then
+          # A full rerun can finish a release whose tag was created before a later step failed.
+          set +e
+          mise exec gh@2.107.0 -- bash "$GITHUB_ACTION_PATH/recover.sh"
+          recovery_status=$?
+          set -e
+          if [ "$recovery_status" -eq 0 ]; then exit 0; fi
+          if [ "$recovery_status" -ne 1 ]; then exit "$recovery_status"; fi
+        fi
+
         sr_dir="$RUNNER_TEMP/wura-semantic-release"
         mkdir -p "$sr_dir"
         mise exec node@26.15.0 -- npm install --prefix "$sr_dir" --no-save \
@@ -50,8 +62,6 @@ runs:
           @semantic-release/git@12.0.0 \
           @semantic-release/exec@8.0.0 \
           conventional-changelog-conventionalcommits@10.4.1
-
-        echo "created=false" >> "$GITHUB_OUTPUT"
 
         # Use a temporary config with exec output hooks; extend consumer config if present.
         cfg="$sr_dir/releaserc.json"
@@ -70,7 +80,10 @@ runs:
                 assets: [$changelog],
                 message: "chore(release): ${nextRelease.version} [skip ci]\n\n${nextRelease.notes}"
               }],
-              "@semantic-release/github",
+              ["@semantic-release/github", {
+                successCommentCondition: false,
+                failCommentCondition: false
+              }],
               ["@semantic-release/exec", {
                 successCmd: "printf \"created=true\\nversion=%s\\ntag=%s\\n\" \"${nextRelease.version}\" \"${nextRelease.gitTag}\" >> \"$GITHUB_OUTPUT\""
               }]

@@ -23,10 +23,10 @@ on:
         required: false
         default: './Dockerfile'
       platforms:
-        description: Target platforms for buildx.
+        description: Target platforms for buildx (defaults to runner architecture).
         type: string
         required: false
-        default: 'linux/amd64'
+        default: ''
       tag_format:
         description: Semantic tag format template.
         type: string
@@ -100,7 +100,7 @@ jobs:
           image_name: ${{ inputs.image_name }}
           context: ${{ inputs.context }}
           file: ${{ inputs.file }}
-          platforms: ${{ inputs.platforms }}
+          platforms: ${{ inputs.platforms != '' && inputs.platforms || (runner.arch == 'ARM64' && 'linux/arm64' || 'linux/amd64') }}
           version: ${{ steps.gh_release.outputs.version }}
 
       - if: steps.gh_release.outputs.created == 'true'
