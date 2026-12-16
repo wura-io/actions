@@ -27,6 +27,11 @@ For Testcontainers, image tests, ZAP and Semgrep, keep a reachable Docker
 daemon and images compatible with the runner's architecture (including macOS).
 Check network, volumes and Buildx on the Mac mini before assigning Docker-heavy
 jobs to it; self-hosted execution still depends on that provisioning.
+On macOS, the Bun Docker suites map Ryuk's Docker socket to
+`/var/run/docker.sock` inside the daemon (required by Colima). The SAST
+workflow scans first-party code and excludes vendored agent-skill examples
+under `.agents/skills/` and `.claude/skills/`; it does not waive findings
+in application code.
 
 ### Bun CI (`bun-ci`)
 

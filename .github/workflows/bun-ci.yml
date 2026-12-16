@@ -57,10 +57,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: wura-io/actions/bun/setup@main
       - if: matrix.suite == 'image'
         uses: wura-io/actions/docker/validate@main
-      - uses: wura-io/actions/bun/setup@main
       - uses: wura-io/actions/bun/run@main
+        env:
+          TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE: ${{ runner.os == 'macOS' && '/var/run/docker.sock' || '' }}
         with:
           script: test:${{ matrix.suite }}
           artifact_name: test-${{ matrix.suite }}

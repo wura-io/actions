@@ -49,6 +49,7 @@ runs:
         version="${TRIVY_VERSION#v}"
         [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
         mise install "trivy@$version"
+        echo "MISE_TRIVY_VERSION=$version" >> "$GITHUB_ENV"
         echo "$(mise where "trivy@$version")/bin" >> "$GITHUB_PATH"
 
     - name: Generate CycloneDX SBOM

@@ -140,7 +140,7 @@ inputs:
     required: false
     default: ''
   trivy_version:
-    description: Trivy CLI version installed by aquasecurity/trivy-action.
+    description: Trivy CLI version installed by mise.
     required: false
     default: 'v0.70.0'
 
@@ -271,6 +271,11 @@ runs:
           fi
         fi
 
+        # Vendored agent-skill examples are not part of the deployable application.
+        if [ "$SEMGREP_TARGET" = "." ]; then
+          CMD_ARGS+=(--exclude '.agents/skills/**' --exclude '.claude/skills/**')
+        fi
+
         if [ -n "$SEMGREP_EXTRA_ARGS" ]; then
           read -r -a extra_arr <<< "$SEMGREP_EXTRA_ARGS"
           CMD_ARGS+=("${extra_arr[@]}")
@@ -321,6 +326,7 @@ runs:
         version="${TRIVY_VERSION#v}"
         [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
         mise install "trivy@$version"
+        echo "MISE_TRIVY_VERSION=$version" >> "$GITHUB_ENV"
         echo "$(mise where "trivy@$version")/bin" >> "$GITHUB_PATH"
 
     - name: Run Trivy (SARIF report)
