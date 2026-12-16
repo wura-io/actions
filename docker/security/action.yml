@@ -154,16 +154,16 @@ runs:
             printf '\n<details>\n<summary>Findings (%s total; showing up to 25)</summary>\n\n' "$count"
             printf '| CVE | Package | Installed | Fixed |\n|-----|---------|-----------|-------|\n'
             jq -r '
-              def between($start; $end):
-                if contains($start) then split($start)[1] | split($end)[0] else "-" end;
+              def field($label):
+                try capture($label + "[[:space:]]*(?<value>[^[:space:]]+)").value catch "-";
               [.runs[]?.results[]? | select(any(.suppressions[]?; .status == null or .status == "accepted") | not)]
               | .[:25][]
               | (.message.text // "") as $message
               | [
                   (.ruleId // "unknown"),
-                  ($message | between("Package: "; " Installed Version: ")),
-                  ($message | between("Installed Version: "; " Vulnerability ")),
-                  ($message | between("Fixed Version: "; " Link: "))
+                  ($message | field("Package:")),
+                  ($message | field("Installed Version:")),
+                  ($message | field("Fixed Version:"))
                 ]
               | map(tostring | gsub("[\\r\\n|`]"; " ") | .[0:90])
               | "| " + join(" | ") + " |"

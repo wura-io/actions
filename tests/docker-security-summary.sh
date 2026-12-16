@@ -7,7 +7,7 @@ tmp=$(mktemp -d)
 trap 'rm -r "$tmp"' EXIT
 cat > "$tmp/findings.sarif" <<'JSON'
 {"runs":[{"results":[
-  {"ruleId":"CVE-2026-136270","level":"error","locations":[{"physicalLocation":{"artifactLocation":{"uri":"library/lextech-api"}}}],"message":{"text":"Package: libc-bin Installed Version: 2.41-12+deb13u4 Vulnerability CVE-2026-136270 Severity: HIGH Fixed Version: 2.41-12+deb13u6 Link: https://avd.aquasec.com/nvd/cve-2026-136270"}},
+  {"ruleId":"CVE-2026-136270","level":"error","locations":[{"physicalLocation":{"artifactLocation":{"uri":"library/lextech-api"}}}],"message":{"text":"Package: libc-bin\nInstalled Version: 2.41-12+deb13u4\nVulnerability CVE-2026-136270\nSeverity: HIGH\nFixed Version: 2.41-12+deb13u6\nLink: https://avd.aquasec.com/nvd/cve-2026-136270"}},
   {"ruleId":"CVE-2026-85091","level":"warning","locations":[{"physicalLocation":{"artifactLocation":{"uri":"library/lextech-api"}}}],"message":{"text":"Package: zlib1g Installed Version: 1.3.1 Vulnerability CVE-2026-85091 Severity: HIGH Fixed Version: 1.3.2 Link: https://avd.aquasec.com/nvd/cve-2026-85091"}}
 ]}]}
 JSON
@@ -25,6 +25,7 @@ grep -Fq 'FAIL (2 findings)' "$tmp/summary.md"
 grep -Fq 'CVE-2026-136270' "$tmp/summary.md"
 grep -Fq 'libc-bin' "$tmp/summary.md"
 grep -Fq '2.41-12+deb13u4 | 2.41-12+deb13u6' "$tmp/summary.md"
+grep -Fq '| CVE-2026-136270 | libc-bin | 2.41-12+deb13u4 | 2.41-12+deb13u6 |' "$tmp/summary.md"
 grep -Fq 'CVE-2026-85091' "$tmp/summary.md"
 if grep -Fq 'library/lextech-api' "$tmp/summary.md"; then exit 1; fi
 grep -Fq 'https://example.test/run' "$tmp/summary.md"
