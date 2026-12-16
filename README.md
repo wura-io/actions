@@ -68,13 +68,19 @@ Pass `runner` to select a different host for both quality and Docker suites.
 ### Docker Security (`docker-security`)
 
 CI builds the final Dockerfile into the runner's local daemon and scans it
-with Trivy before any registry push. The scan emits a CycloneDX SBOM as a CI
-artifact and fails on fixable HIGH/CRITICAL findings by default. It does not
-need `packages: write`.
+with Trivy before any registry push. The scan retains a CycloneDX SBOM and
+Trivy SARIF as CI artifacts, then fails on fixable HIGH/CRITICAL findings by
+default. On PRs, it posts or updates a separate sticky comment with the
+matching CVEs and packages even when the scan fails. The caller needs
+`contents: read` and `pull-requests: write`, but not `packages: write`;
+set `comment_on_pr: 'false'` to disable the comment.
 
 ```yaml
 jobs:
   docker_security:
+    permissions:
+      contents: read
+      pull-requests: write
     uses: wura-io/actions/.github/workflows/docker-security.yml@main
     with:
       runner: '["self-hosted","macOS","ARM64"]'

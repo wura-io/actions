@@ -49,8 +49,10 @@ runs:
         version="${TRIVY_VERSION#v}"
         [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
         mise install "trivy@$version"
+        mise install jq@1.8.1
         echo "MISE_TRIVY_VERSION=$version" >> "$GITHUB_ENV"
         echo "$(mise where "trivy@$version")/bin" >> "$GITHUB_PATH"
+        echo "$(mise where jq@1.8.1)/bin" >> "$GITHUB_PATH"
 
     - name: Generate CycloneDX SBOM
       uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -78,8 +80,27 @@ runs:
           echo "No default Trivy ignore file; scanning without exceptions"
         fi
 
+    - name: Generate Trivy SARIF report
+      id: report
+      continue-on-error: true
+      uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+      with:
+        scan-type: image
+        image-ref: ${{ inputs.image_ref }}
+        scanners: vuln
+        severity: ${{ inputs.severity }}
+        ignore-unfixed: ${{ inputs.ignore_unfixed }}
+        trivyignores: ${{ steps.ignores.outputs.path }}
+        exit-code: '0'
+        format: sarif
+        limit-severities-for-sarif: 'true'
+        output: ${{ runner.temp }}/wura-docker-security/vulnerabilities.sarif
+        version: ${{ inputs.trivy_version }}
+        skip-setup-trivy: 'true'
+
     - name: Scan image vulnerabilities
       id: scan
+      continue-on-error: true
       uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
       with:
         scan-type: image
@@ -93,6 +114,63 @@ runs:
         version: ${{ inputs.trivy_version }}
         skip-setup-trivy: 'true'
 
+    - name: Build Docker Security summary
+      id: summary
+      if: always()
+      shell: bash
+      env:
+        SARIF_FILE: ${{ runner.temp }}/wura-docker-security/vulnerabilities.sarif
+        SUMMARY_FILE: ${{ runner.temp }}/wura-docker-security/summary.md
+        REPORT_OUTCOME: ${{ steps.report.outcome }}
+        SCAN_OUTCOME: ${{ steps.scan.outcome }}
+        IMAGE_REF: ${{ inputs.image_ref }}
+        SEVERITY: ${{ inputs.severity }}
+        RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      run: |
+        set -euo pipefail
+        mkdir -p "$(dirname "$SUMMARY_FILE")"
+        count=0
+        if [[ "$REPORT_OUTCOME" == success && -s "$SARIF_FILE" ]] &&
+           jq -e '.runs | type == "array"' "$SARIF_FILE" >/dev/null; then
+          count=$(jq '[.runs[]?.results[]? | select(any(.suppressions[]?; .status == null or .status == "accepted") | not)] | length' "$SARIF_FILE")
+          if [[ "$SCAN_OUTCOME" == failure && "$count" -gt 0 ]]; then
+            status="FAIL ($count findings)"
+          elif [[ "$SCAN_OUTCOME" != success ]]; then
+            status="ERROR (scan failed)"
+          elif [[ "$count" -gt 0 ]]; then
+            status="WARN ($count findings)"
+          else
+            status="PASS (0 findings)"
+          fi
+        else
+          status="ERROR (report unavailable)"
+        fi
+
+        {
+          printf '## Security Scan - Docker Image\n\n'
+          printf '| Image | Severity | Status |\n|-------|----------|--------|\n'
+          printf '| `%s` | `%s` | %s |\n' "$IMAGE_REF" "$SEVERITY" "$status"
+          if [[ "$count" -gt 0 ]]; then
+            printf '\n<details>\n<summary>Findings (%s total; showing up to 25)</summary>\n\n' "$count"
+            printf '| Rule / CVE | Package | Message |\n|------------|---------|---------|\n'
+            jq -r '
+              [.runs[]?.results[]? | select(any(.suppressions[]?; .status == null or .status == "accepted") | not)]
+              | .[:25][]
+              | [(.ruleId // "unknown"), (.locations[0].physicalLocation.artifactLocation.uri // "-"), (.message.text // "-")]
+              | map(tostring | gsub("[\\r\\n|`]"; " ") | .[0:160])
+              | "| " + join(" | ") + " |"
+            ' "$SARIF_FILE"
+            printf '\n</details>\n'
+          elif [[ "$status" == ERROR* ]]; then
+            printf '\nThe scan did not produce a usable report; inspect the workflow logs.\n'
+          else
+            printf '\nNo matching fixable findings (`%s`).\n' "$SEVERITY"
+          fi
+          printf '\n---\n_Workflow run: [View logs & artifacts](%s)_\n' "$RUN_URL"
+        } > "$SUMMARY_FILE"
+        cat "$SUMMARY_FILE" >> "$GITHUB_STEP_SUMMARY"
+        printf 'summary_path=%s\n' "$SUMMARY_FILE" >> "$GITHUB_OUTPUT"
+
     - name: Upload SBOM and image digest
       if: always()
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -100,3 +178,16 @@ runs:
         name: ${{ inputs.artifact_name }}
         path: ${{ runner.temp }}/wura-docker-security/
         if-no-files-found: error
+
+    - name: Enforce Docker Security result
+      if: always()
+      shell: bash
+      env:
+        REPORT_OUTCOME: ${{ steps.report.outcome }}
+        SCAN_OUTCOME: ${{ steps.scan.outcome }}
+        SUMMARY_OUTCOME: ${{ steps.summary.outcome }}
+      run: |
+        if [[ "$REPORT_OUTCOME" != success || "$SCAN_OUTCOME" != success || "$SUMMARY_OUTCOME" != success ]]; then
+          echo "::error::Docker Security scan failed; see the summary and SARIF artifact."
+          exit 1
+        fi

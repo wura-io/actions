@@ -35,9 +35,22 @@ on:
         description: Optional path to Trivy exceptions with owner and expiry.
         type: string
         default: '.trivyignore.yaml'
+      comment_on_pr:
+        description: Post or update a sticky PR comment ('true' or 'false').
+        type: string
+        default: 'true'
+      comment_header:
+        description: Unique sticky PR comment identifier.
+        type: string
+        default: 'wura-docker-security'
+      pr_number:
+        description: Optional explicit PR number when not triggered by a PR.
+        type: string
+        default: ''
 
 permissions:
   contents: read
+  pull-requests: write
 
 jobs:
   scan:
@@ -70,3 +83,52 @@ jobs:
           fail_on_findings: ${{ inputs.fail_on_findings }}
           trivyignores: ${{ inputs.trivyignores }}
           artifact_name: docker-security-inventory-${{ github.run_attempt }}
+      - name: Upload Docker Security summary for PR comment
+        if: >-
+          always()
+          && inputs.comment_on_pr == 'true'
+          && (github.event_name == 'pull_request' || github.event_name == 'pull_request_target' || inputs.pr_number != '')
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docker-security-summary-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/wura-docker-security/summary.md
+          retention-days: 1
+          if-no-files-found: ignore
+
+  pr-comment:
+    name: Docker Security PR Summary
+    needs: scan
+    runs-on: ${{ fromJSON(inputs.runner) }}
+    timeout-minutes: 5
+    if: >-
+      always()
+      && inputs.comment_on_pr == 'true'
+      && (github.event_name == 'pull_request' || github.event_name == 'pull_request_target' || inputs.pr_number != '')
+    steps:
+      - name: Download Docker Security summary
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: docker-security-summary-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/docker-security-summary
+      - name: Consolidate Docker Security summary
+        shell: bash
+        env:
+          SCAN_RESULT: ${{ needs.scan.result }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          summary="$RUNNER_TEMP/docker-security-summary/summary.md"
+          comment="$RUNNER_TEMP/docker-security-comment.md"
+          if [[ -s "$summary" ]]; then
+            cp "$summary" "$comment"
+          else
+            printf '## Security Scan - Docker Image\n\nNo scan report was produced (%s). [View workflow logs](%s).\n' \
+              "$SCAN_RESULT" "$RUN_URL" > "$comment"
+          fi
+          printf '\n**Docker Security job:** %s\n' "$SCAN_RESULT" >> "$comment"
+      - name: Post or update sticky PR comment
+        uses: wura-io/actions/github/pr-comment@main
+        with:
+          header: ${{ inputs.comment_header }}
+          path: ${{ runner.temp }}/docker-security-comment.md
+          pr_number: ${{ inputs.pr_number }}

@@ -4,15 +4,17 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 ruby -ryaml - <<'RUBY'
 security = YAML.load_file(".github/workflows/docker-security.yml")
-abort "security workflow must be reusable and read-only" unless
+abort "security workflow must be reusable with scoped comment permissions" unless
   security.fetch("on", security.fetch(true, {})).key?("workflow_call") &&
-  security.fetch("permissions") == { "contents" => "read" }
+  security.fetch("permissions") == { "contents" => "read", "pull-requests" => "write" }
 steps = security.fetch("jobs").fetch("scan").fetch("steps")
 build = steps.find { |step| step["uses"]&.start_with?("docker/build-push-action@") }
 abort "scan must build locally without publishing" unless
   build.fetch("with").fetch("load") == true &&
   build.fetch("with").fetch("push") == false &&
   steps.any? { |step| step["uses"] == "wura-io/actions/docker/security@main" }
+abort "failed scans must upload a summary for the sticky comment" unless
+  steps.any? { |step| step["name"] == "Upload Docker Security summary for PR comment" && step.fetch("if").include?("always()") }
 
 release = YAML.load_file(".github/workflows/release-docker.yml")
 release_steps = release.fetch("jobs").fetch("release").fetch("steps")
