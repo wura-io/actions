@@ -1,0 +1,8 @@
+name: Wura.io Docker validation
+description: Lint the Dockerfile and validate the Compose configuration.
+runs:
+  using: composite
+  steps:
+    - uses: hadolint/hadolint-action@2332a7b74a6de0dda2e2221d575162eba76ba5e5 # v3.3.0
+    - shell: bash
+      run: docker compose config --quiet

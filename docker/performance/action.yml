@@ -1,0 +1,37 @@
+name: Wura.io Docker image efficiency
+description: Analyze a built Docker image with wagoodman/dive in CI mode.
+
+inputs:
+  image:
+    description: Docker image reference to analyze.
+    required: true
+  dive_version:
+    description: wagoodman/dive Docker image tag.
+    required: false
+    default: 'v0.13.1'
+  lowest_efficiency:
+    description: Minimum allowed image efficiency ratio (0-1).
+    required: false
+    default: '0.9'
+  highest_wasted_percent:
+    description: Maximum allowed wasted space ratio (0-1).
+    required: false
+    default: '0.1'
+
+runs:
+  using: composite
+  steps:
+    - name: Run Dive image efficiency check
+      shell: bash
+      env:
+        IMAGE: ${{ inputs.image }}
+        DIVE_VERSION: ${{ inputs.dive_version }}
+        LOWEST_EFFICIENCY: ${{ inputs.lowest_efficiency }}
+        HIGHEST_WASTED_PERCENT: ${{ inputs.highest_wasted_percent }}
+      run: |
+        docker run --rm \
+          -v /var/run/docker.sock:/var/run/docker.sock \
+          "wagoodman/dive:${DIVE_VERSION}" "$IMAGE" \
+          --ci \
+          --lowestEfficiency "$LOWEST_EFFICIENCY" \
+          --highestUserWastedPercent "$HIGHEST_WASTED_PERCENT"

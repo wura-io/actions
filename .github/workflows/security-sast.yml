@@ -44,7 +44,7 @@ on:
         required: false
         default: 'true'
       comment_header:
-        description: Sticky PR comment identifier used by wura-io/actions/pr-comment.
+        description: Sticky PR comment identifier used by wura-io/actions/github/pr-comment.
         type: string
         required: false
         default: 'wura-security-sast'
@@ -188,7 +188,7 @@ jobs:
           persist-credentials: false
 
       - name: Run Semgrep SAST
-        uses: wura-io/actions/security-sast@main
+        uses: wura-io/actions/security/sast@main
         with:
           enable_semgrep: 'true'
           enable_trivy: 'false'
@@ -230,7 +230,7 @@ jobs:
           persist-credentials: false
 
       - name: Run Trivy scan
-        uses: wura-io/actions/security-sast@main
+        uses: wura-io/actions/security/sast@main
         with:
           enable_semgrep: 'false'
           enable_trivy: 'true'
@@ -277,7 +277,7 @@ jobs:
           persist-credentials: false
 
       - name: Run TruffleHog secret scan
-        uses: wura-io/actions/security-sast@main
+        uses: wura-io/actions/security/sast@main
         with:
           enable_semgrep: 'false'
           enable_trivy: 'false'
@@ -377,7 +377,7 @@ jobs:
           } > "$OUT_FILE"
 
       - name: Post or update sticky PR comment
-        uses: wura-io/actions/pr-comment@main
+        uses: wura-io/actions/github/pr-comment@main
         with:
           header: ${{ inputs.comment_header }}
           path: ${{ runner.temp }}/sast-consolidated.md

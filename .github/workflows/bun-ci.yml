@@ -1,0 +1,67 @@
+name: Bun CI (Reusable)
+
+on:
+  workflow_call:
+    inputs:
+      quality_script:
+        description: Docker-free package script to run before Docker suites.
+        type: string
+        default: quality
+      docker_suites:
+        description: JSON array of test suffixes. The image suite also validates Dockerfile and Compose.
+        type: string
+        default: '[]'
+      docker_image:
+        description: Optional Docker image reference to analyze with Dive after the image suite.
+        type: string
+        default: ''
+      require_vitest_results:
+        description: Fail each script unless its Vitest JSON report contains executed tests.
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: wura-io/actions/bun/setup@main
+      - uses: wura-io/actions/javascript/knip@main
+      - uses: wura-io/actions/bun/run@main
+        with:
+          script: ${{ inputs.quality_script }}
+          artifact_name: quality
+          require_vitest_results: ${{ inputs.require_vitest_results }}
+
+  docker:
+    needs: quality
+    if: fromJSON(inputs.docker_suites)[0] != null
+    name: ${{ matrix.suite }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        suite: ${{ fromJSON(inputs.docker_suites) }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - if: matrix.suite == 'image'
+        uses: wura-io/actions/docker/validate@main
+      - uses: wura-io/actions/bun/setup@main
+      - uses: wura-io/actions/bun/run@main
+        with:
+          script: test:${{ matrix.suite }}
+          artifact_name: test-${{ matrix.suite }}
+          require_vitest_results: ${{ inputs.require_vitest_results }}
+      - if: matrix.suite == 'image' && inputs.docker_image != ''
+        uses: wura-io/actions/docker/performance@main
+        with:
+          image: ${{ inputs.docker_image }}

@@ -40,7 +40,7 @@ inputs:
     required: false
     default: 'true'
   comment_header:
-    description: Sticky PR comment identifier used by wura-io/actions/pr-comment.
+    description: Sticky PR comment identifier used by wura-io/actions/github/pr-comment.
     required: false
     default: 'wura-security-sast'
   pr_number:
@@ -551,7 +551,7 @@ runs:
 
     - name: Comment SAST results on PR
       if: inputs.comment_on_pr == 'true'
-      uses: wura-io/actions/pr-comment@main
+      uses: wura-io/actions/github/pr-comment@main
       with:
         header: ${{ inputs.comment_header }}
         path: ${{ steps.summary.outputs.summary_path }}

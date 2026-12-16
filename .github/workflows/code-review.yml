@@ -144,7 +144,7 @@ jobs:
       )
     steps:
       - name: Run Wura.io Code Review
-        uses: wura-io/actions/code-review@main
+        uses: wura-io/actions/core-review/ocr@main
         with:
           openai_api_key: ${{ secrets.OPENAI_API_KEY }}
           model: ${{ inputs.model }}

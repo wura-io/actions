@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 ruby -ryaml <<'RUBY'
 workflow = YAML.load_file(".github/workflows/code-review.yml")
-action = YAML.load_file("code-review/action.yml")
+action = YAML.load_file("core-review/ocr/action.yml")
 
 abort "Reusable workflow must default to resolving" unless
   workflow.fetch(true).fetch("workflow_call").fetch("inputs").fetch("resolve_outdated").fetch("default") == "true"

@@ -58,7 +58,7 @@ on:
         required: false
         default: 'true'
       comment_header:
-        description: Sticky PR comment identifier used by wura-io/actions/pr-comment.
+        description: Sticky PR comment identifier used by wura-io/actions/github/pr-comment.
         type: string
         required: false
         default: 'wura-security-dast'
@@ -99,7 +99,7 @@ jobs:
           persist-credentials: false
 
       - name: Run Wura.io DAST Scan
-        uses: wura-io/actions/security-dast@main
+        uses: wura-io/actions/security/dast@main
         with:
           target: ${{ inputs.target }}
           scan_type: ${{ inputs.scan_type }}

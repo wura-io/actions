@@ -1,8 +1,37 @@
 # actions
 
-Composite Actions and Reusable Workflows for common GitHub flows across the `wura-io` organization.
+Consumer repositories call reusable workflows at the job level. Grouped
+composite actions are internal implementation details, not consumer entry points.
 
-## Available Actions
+## Available Workflows
+
+### Bun CI (`bun-ci`)
+
+Pin `packageManager` to `bun@x.y.z` and commit the lockfile. Each job checks
+out the caller, sets up Node 24 and Bun, installs with `--frozen-lockfile`
+and uploads the script log even on failure. Keep credentials out of test output.
+
+```yaml
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  ci:
+    uses: wura-io/actions/.github/workflows/bun-ci.yml@main
+    with:
+      docker_suites: '["models", "e2e", "image"]'
+      require_vitest_results: true
+```
+
+The workflow runs `quality_script` (default `quality`) first, plus `knip`
+when `knip.json` exists. Omit `docker_suites` for quality only, or supply
+distinct suffixes to run `test:<suffix>` in parallel after quality passes.
+`image` also runs Hadolint and validates Compose, and runs Dive efficiency
+analysis when `docker_image` is set.
+
+For Vitest, configure `reporters: ["default", "json"]` and
+`outputFile: process.env.WURA_TEST_REPORT` when that variable is set.
+`require_vitest_results` defaults to `false` for scripts without tests.
 
 ### Code Review (`code-review`)
 
@@ -15,7 +44,7 @@ AI-powered PR code review powered by [OpenCodeReview](https://open-codereview.ai
   gh secret set OPENAI_API_KEY --repo wura-io/<repo>
   ```
 
-#### Option A: Reusable Workflow (Recommended)
+#### Reusable Workflow
 
 Add `.github/workflows/code-review.yml` to any `wura-io` repository. Using `secrets: inherit` automatically forwards `OPENAI_API_KEY`.
 
@@ -83,29 +112,10 @@ jobs:
 - **Cost controls**: The default limits each review to two concurrent file groups (upstream defaults to eight), which may reduce provider rate-limit bursts but can increase runtime. The 3M-token budget is a soft per-run limit, not a daily dollar cap; keep a separate API key/project spend guardrail. See [the comparison protocol](docs/code-review-evaluation.md) before changing model or effort defaults.
 - **Public repos / fork PRs**: Use `pull_request` for private org repos. If a public repo needs reviews on fork PRs, use `pull_request_target` and allow it in **Settings → Actions → Policies**.
 
-#### Option B: Composite Action
-
-Use the composite action directly as a step inside an existing job:
-
-```yaml
-permissions:
-  contents: write
-  pull-requests: write
-
-jobs:
-  review:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: wura-io/actions/code-review@main
-        with:
-          openai_api_key: ${{ secrets.OPENAI_API_KEY }}
-```
-
 #### Inputs
 
 | Input | Default | Description |
 |-------|---------|-------------|
-| `openai_api_key` | *(required)* | OpenAI API key (composite action only; reusable workflow uses `secrets.OPENAI_API_KEY`) |
 | `model` | `gpt-6.1-terra` | OpenAI API model ID |
 | `llm_url` | `https://api.openai.com/v1` | OpenAI-compatible API base URL |
 | `llm_protocol` | `openai-responses` | LLM protocol (`openai-responses`, `openai`, `anthropic`) |
@@ -141,7 +151,7 @@ Static security scanning separated into three independent checks (running in par
 | **Trivy** | SCA & IaC / Container (`vuln,misconfig`) | Scans dependency lockfiles, Dockerfiles, Terraform, Kubernetes manifests (or container images via `trivy_scan_type: 'image'`). |
 | **TruffleHog** | Secret Scanning (git history & commits) | 800+ detectors with **live credential verification** (`--results=verified,unknown`). Chosen over Gitleaks because Gitleaks is in security-patch-only maintenance mode (May 2026), lacks live secret verification, and requires a license key for GitHub Organization repos in `gitleaks-action`. |
 
-#### Option A: Reusable Workflow (Recommended)
+#### Reusable Workflow
 
 Add `.github/workflows/security-sast.yml` to any `wura-io` repository. Runs **Semgrep**, **Trivy**, and **TruffleHog** as parallel jobs with separate PR status checks, then posts one consolidated sticky PR comment via `pr-comment`.
 
@@ -184,27 +194,6 @@ jobs:
     secrets: inherit # Optional: forwards SEMGREP_APP_TOKEN if configured
 ```
 
-#### Option B: Composite Action
-
-Use the composite action directly inside an existing job (remember `fetch-depth: 0` so TruffleHog and diff-aware Semgrep have full git history):
-
-```yaml
-permissions:
-  contents: read
-  pull-requests: write
-
-jobs:
-  sast:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-
-      - uses: wura-io/actions/security-sast@main
-```
-
 #### Inputs
 
 | Input | Default | Description |
@@ -224,7 +213,6 @@ jobs:
 | `semgrep_target` | `'.'` | Path for Semgrep to scan |
 | `semgrep_extra_args` | `''` | Additional CLI flags passed to Semgrep |
 | `semgrep_version` | `'1.187.0'` | `semgrep/semgrep` Docker image tag |
-| `semgrep_app_token` | `''` | Optional Semgrep AppSec Platform token (composite action only; reusable workflow uses `secrets.SEMGREP_APP_TOKEN`) |
 | `trivy_scan_type` | `'fs'` | Trivy scan mode (`fs`, `config`, `image`, `repo`) |
 | `trivy_scan_ref` | `'.'` | Path (for `fs`/`config`/`repo`) or image reference (for `image`) |
 | `trivy_scanners` | `'vuln,misconfig'` | Comma-separated Trivy scanners (`vuln`, `misconfig`, `secret`, `license`) |
@@ -254,7 +242,7 @@ Supported `scan_type` modes:
 - **`full`** — Spider + active attack scan. **Run only against staging/ephemeral environments** (submits forms and sends active attack payloads).
 - **`api`** — Active API security scan from an OpenAPI, SOAP, or GraphQL definition (`api_format`). **Run only against staging/ephemeral environments.**
 
-#### Option A: Reusable Workflow (Recommended)
+#### Reusable Workflow
 
 Add `.github/workflows/security-dast.yml` to any `wura-io` repository (typically triggered post-deploy, on a schedule, or manually; include `pull-requests: write` when targeting PR preview environments or passing `pr_number`):
 
@@ -296,28 +284,6 @@ jobs:
       ZAP_AUTH_HEADER_VALUE: ${{ secrets.DAST_AUTH_HEADER_VALUE }}
 ```
 
-#### Option B: Composite Action
-
-```yaml
-permissions:
-  contents: read
-  pull-requests: write
-
-jobs:
-  dast:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: wura-io/actions/security-dast@main
-        with:
-          target: 'https://staging.example.com'
-          scan_type: 'baseline'
-          auth_header_value: ${{ secrets.DAST_AUTH_HEADER_VALUE }}
-```
-
 #### Inputs
 
 | Input | Default | Description |
@@ -336,60 +302,7 @@ jobs:
 | `comment_header` | `'wura-security-dast'` | Sticky PR comment identifier used by `pr-comment` |
 | `pr_number` | `''` | Optional explicit PR number override (useful for post-deploy or `workflow_dispatch` runs) |
 | `auth_header` | `''` | Optional auth header name (ZAP defaults to `Authorization`) |
-| `auth_header_value` | `''` | Optional auth header value (composite action only; reusable workflow uses `secrets.ZAP_AUTH_HEADER_VALUE`) |
 | `auth_header_site` | `''` | Optional hostname substring filter for sending the auth header |
 | `timeout_minutes` | `45` | Job timeout in minutes (reusable workflow only) |
 
 ---
-
-### PR Sticky Comment (`pr-comment`)
-
-Reusable composite action wrapping [`marocchino/sticky-pull-request-comment`](https://github.com/marocchino/sticky-pull-request-comment) to create or update sticky Pull Request comments across any workflow. Automatically skips non-PR events (unless `pr_number` is explicitly passed) and truncates oversized bodies safely under GitHub's 65,536-character comment limit.
-
-Used internally by `security-sast` and `security-dast`, and available directly for any other workflow (coverage reports, Terraform plans, deploy preview links, etc.):
-
-```yaml
-permissions:
-  pull-requests: write
-
-jobs:
-  report:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: wura-io/actions/pr-comment@main
-        with:
-          header: 'deploy-preview'
-          message: |
-            ### Preview Deployed
-            - URL: https://pr-${{ github.event.pull_request.number }}.preview.example.com
-```
-
-Or from a generated Markdown file:
-
-```yaml
-      - uses: wura-io/actions/pr-comment@main
-        with:
-          header: 'coverage-report'
-          path: coverage/summary.md
-```
-
-#### Inputs
-
-| Input | Default | Description |
-|-------|---------|-------------|
-| `header` | `''` | Sticky comment identifier (updates matching comment in place) |
-| `message` | `''` | Inline Markdown body (supports `{{{content}}}` placeholder when combined with `path`) |
-| `path` | `''` | Path or glob to Markdown file(s) |
-| `pr_number` | `''` | Explicit PR number override (auto-detected on `pull_request`, `pull_request_target`, and PR `issue_comment` events) |
-| `append` | `'false'` | Append to an existing sticky comment instead of replacing |
-| `recreate` | `'false'` | Delete previous comment and post a new one |
-| `delete` | `'false'` | Delete the existing sticky comment |
-| `hide` | `'false'` | Minimize/hide the existing sticky comment |
-| `hide_and_recreate` | `'false'` | Minimize previous comment and post a new one |
-| `hide_classify` | `'OUTDATED'` | Hide reason (`SPAM`, `ABUSE`, `OFF_TOPIC`, `OUTDATED`, `DUPLICATE`, `RESOLVED`) |
-| `only_create` | `'false'` | Create only if no matching comment exists |
-| `only_update` | `'false'` | Update only if a matching comment already exists |
-| `ignore_empty` | `'true'` | Skip without error when the resolved body is empty |
-| `skip_unchanged` | `'true'` | Skip API update when comment body is unchanged |
-| `max_length` | `'60000'` | Max byte/character length before truncating single-file or inline comments (`'0'` disables) |
-| `github_token` | `${{ github.token }}` | Token with `pull-requests: write` permission |

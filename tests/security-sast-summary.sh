@@ -6,7 +6,7 @@ tmp="$(mktemp -d)"
 trap 'rm -r "$tmp"' EXIT
 
 # Exercise the summary step as shipped, not a copy of its jq expressions.
-ruby -ryaml -e 'print YAML.load_file("security-sast/action.yml").fetch("runs").fetch("steps").find { |s| s["name"] == "Build SAST markdown summary" }.fetch("run")' > "$tmp/summary.sh"
+ruby -ryaml -e 'print YAML.load_file("security/sast/action.yml").fetch("runs").fetch("steps").find { |s| s["name"] == "Build SAST markdown summary" }.fetch("run")' > "$tmp/summary.sh"
 cat > "$tmp/results.sarif" <<'JSON'
 {"runs":[{"results":[
   {"ruleId":"waived","suppressions":[{"kind":"inSource"}],"message":{"text":"Intentional exception"}},
