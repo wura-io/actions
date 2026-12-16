@@ -25,8 +25,10 @@ shared caches cannot substitute unverified installed binaries.
 mise installs CLI tools, not the Docker daemon or the GitHub Actions agent.
 For Testcontainers, image tests, ZAP and Semgrep, keep a reachable Docker
 daemon and images compatible with the runner's architecture (including macOS).
-Check network, volumes and Buildx on the Mac mini before assigning Docker-heavy
+Check network, volumes and Docker BuildKit support on the Mac mini before assigning Docker-heavy
 jobs to it; self-hosted execution still depends on that provisioning.
+The image suite provisions Buildx with Docker's action and selects the daemon
+builder so the resulting image is available to Testcontainers.
 On macOS, the Bun Docker suites map Ryuk's Docker socket to
 `/var/run/docker.sock` inside the daemon (required by Colima). The SAST
 workflow scans first-party code and excludes vendored agent-skill examples
