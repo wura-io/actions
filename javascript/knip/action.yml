@@ -8,7 +8,7 @@ runs:
       shell: bash
       run: |
         if [[ -f knip.json ]]; then
-          bun x knip
+          mise exec -- bun x knip
         else
           echo "No knip.json found; skipping."
         fi

@@ -3,6 +3,10 @@ name: Code Review (Reusable)
 on:
   workflow_call:
     inputs:
+      runner:
+        description: 'JSON runner label or array of self-hosted labels (e.g. ["self-hosted","macOS","ARM64"]).'
+        type: string
+        default: '"ubuntu-latest"'
       model:
         description: OpenAI API model ID.
         type: string
@@ -120,7 +124,7 @@ on:
 
 jobs:
   code-review:
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(inputs.runner) }}
     timeout-minutes: 30
     if: |
       (
@@ -143,6 +147,11 @@ jobs:
         )
       )
     steps:
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: '2026.12.10'
+          install: false
+          cache: false
       - name: Run Wura.io Code Review
         uses: wura-io/actions/core-review/ocr@main
         with:

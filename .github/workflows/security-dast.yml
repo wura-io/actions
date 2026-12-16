@@ -3,6 +3,10 @@ name: Security Scan — DAST (Reusable)
 on:
   workflow_call:
     inputs:
+      runner:
+        description: 'JSON runner label or array of self-hosted labels (e.g. ["self-hosted","macOS","ARM64"]).'
+        type: string
+        default: '"ubuntu-latest"'
       target:
         description: Target URL of the web application or API definition URL / local file path.
         type: string
@@ -90,13 +94,23 @@ on:
 jobs:
   zap-dast:
     name: OWASP ZAP (${{ inputs.scan_type }})
-    runs-on: ubuntu-latest
+    runs-on: ${{ fromJSON(inputs.runner) }}
     timeout-minutes: ${{ inputs.timeout_minutes }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+        with:
+          version: '2026.12.10'
+          install: false
+          cache: false
+      - name: Set up jq
+        shell: bash
+        run: |
+          mise install jq@1.8.1
+          echo "$(mise where jq@1.8.1)/bin" >> "$GITHUB_PATH"
 
       - name: Run Wura.io DAST Scan
         uses: wura-io/actions/security/dast@main

@@ -41,6 +41,16 @@ runs:
         mkdir -p "$RUNNER_TEMP/wura-docker-security"
         printf '%s\n' "$IMAGE_REF" > "$RUNNER_TEMP/wura-docker-security/image-digest.txt"
 
+    - name: Set up Trivy with mise
+      shell: bash
+      env:
+        TRIVY_VERSION: ${{ inputs.trivy_version }}
+      run: |
+        version="${TRIVY_VERSION#v}"
+        [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+        mise install "trivy@$version"
+        echo "$(mise where "trivy@$version")/bin" >> "$GITHUB_PATH"
+
     - name: Generate CycloneDX SBOM
       uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
       with:
@@ -49,6 +59,7 @@ runs:
         format: cyclonedx
         output: ${{ runner.temp }}/wura-docker-security/sbom.cdx.json
         version: ${{ inputs.trivy_version }}
+        skip-setup-trivy: 'true'
 
     - name: Scan image vulnerabilities
       id: scan
@@ -63,6 +74,7 @@ runs:
         exit-code: ${{ inputs.fail_on_findings == 'true' && '1' || '0' }}
         format: table
         version: ${{ inputs.trivy_version }}
+        skip-setup-trivy: 'true'
 
     - name: Upload SBOM and image digest
       if: always()
