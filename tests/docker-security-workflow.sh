@@ -18,11 +18,8 @@ release = YAML.load_file(".github/workflows/release-docker.yml")
 release_steps = release.fetch("jobs").fetch("release").fetch("steps")
 abort "release must not run a vulnerability scan" if
   release_steps.any? { |step| step["uses"] == "wura-io/actions/docker/security@main" }
-guard = release_steps.index { |step| step["name"] == "Confirm the CI-approved main commit" }
-publish = release_steps.index { |step| step["id"] == "gh_release" }
-abort "CI commit must be checked before publishing" unless guard && publish && guard < publish
 abort "release must attach its immutable image reference" unless
   release_steps.any? { |step| step["name"] == "Record immutable image reference" } &&
   release_steps.any? { |step| step["uses"] == "wura-io/actions/github/release-assets@main" }
 RUBY
-echo "Docker Security runs in CI without push; release verifies the CI commit"
+echo "Docker Security builds locally; release publishes without another scan"

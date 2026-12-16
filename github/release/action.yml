@@ -14,10 +14,6 @@ inputs:
     description: Tag format template for semantic-release.
     required: false
     default: 'v${version}'
-  source_sha:
-    description: CI-approved source commit for safe recovery on workflow_run reruns.
-    required: false
-    default: ''
   token:
     description: GitHub token with contents:write permission.
     required: false
@@ -45,7 +41,6 @@ runs:
         RELEASE_BRANCH: ${{ inputs.branch }}
         CHANGELOG_FILE: ${{ inputs.changelog_file }}
         TAG_FORMAT: ${{ inputs.tag_format }}
-        RELEASE_SOURCE_SHA: ${{ inputs.source_sha }}
       run: |
         echo "created=false" >> "$GITHUB_OUTPUT"
 

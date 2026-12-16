@@ -85,9 +85,8 @@ jobs:
 Compute the next semantic version from conventional commits with
 `semantic-release`, update `CHANGELOG.md`, create the git tag and GitHub
 Release, build and push to GHCR (`ghcr.io`), and attach the immutable digest
-to the release. The consumer must gate this workflow on a successful CI run
-of the same `main` commit (including Docker Security); pass that SHA as
-`validated_sha`. A stale or failed CI run cannot publish a new release.
+to the release. Run Docker Security in PR CI before merge; the release remains
+triggered by `push` to `main` and does not rerun the scan.
 The release action installs Node 26.15.0, jq and gh through mise instead of
 using binaries supplied by the runner.
 The image defaults to the runner's native architecture (`linux/arm64` on an
@@ -108,9 +107,7 @@ when present; explicitly configured missing ignore files fail the scan.
 
 ```yaml
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
+  push:
     branches: [main]
 
 permissions:
@@ -119,13 +116,7 @@ permissions:
 
 jobs:
   release:
-    if: >-
-      github.event.workflow_run.event == 'push' &&
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.head_repository.full_name == github.repository
     uses: wura-io/actions/.github/workflows/release-docker.yml@main
-    with:
-      validated_sha: ${{ github.event.workflow_run.head_sha }}
 ```
 
 ### Code Review (`code-review`)
