@@ -83,8 +83,11 @@ If a release created a tag but failed before uploading its image digest, rerun
 **all jobs** of the failed run (not only failed jobs). The rerun resumes only a
 published release whose tag points to the generated changelog commit immediately
 after the original `GITHUB_SHA`. It skips recovery when the digest asset exists.
-Check that no image tag has already been published before rerunning, to avoid
-overwriting an existing GHCR tag.
+If the version tag is already in GHCR, the rerun reuses its immutable digest
+instead of pushing it again; a missing tag is built normally. If the registry
+cannot be queried, the job fails rather than blindly overwriting the tag.
+The optional default `.trivyignore.yaml` is used only when present; explicitly
+configured missing ignore files fail the scan.
 
 ```yaml
 on:

@@ -111,6 +111,7 @@ jobs:
           ignore_unfixed: ${{ inputs.ignore_unfixed }}
           fail_on_findings: ${{ inputs.fail_on_findings }}
           trivyignores: ${{ inputs.trivyignores }}
+          artifact_name: docker-security-inventory-${{ github.run_attempt }}
 
       - if: steps.gh_release.outputs.created == 'true'
         uses: wura-io/actions/github/release-assets@main

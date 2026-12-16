@@ -37,10 +37,10 @@ outputs:
     value: ${{ steps.meta.outputs.tags != '' && format('ghcr.io/{0}', steps.name.outputs.lowercase) || '' }}
   digest:
     description: Immutable image manifest digest (sha256:...).
-    value: ${{ steps.build.outputs.digest }}
+    value: ${{ steps.existing.outputs.digest || steps.build.outputs.digest }}
   image_ref:
     description: Full immutable image reference (ghcr.io/owner/repo@sha256:...).
-    value: ${{ format('ghcr.io/{0}@{1}', steps.name.outputs.lowercase, steps.build.outputs.digest) }}
+    value: ${{ format('ghcr.io/{0}@{1}', steps.name.outputs.lowercase, steps.existing.outputs.digest || steps.build.outputs.digest) }}
 
 runs:
   using: composite
@@ -75,8 +75,30 @@ runs:
           type=semver,pattern={{version}}
           type=raw,value=${{ inputs.version }},enable=${{ inputs.version != '' }}
 
+    - name: Reuse published version on rerun
+      id: existing
+      if: inputs.push == 'true' && inputs.version != '' && github.run_attempt > 1
+      shell: bash
+      env:
+        IMAGE: ghcr.io/${{ steps.name.outputs.lowercase }}
+        VERSION: ${{ inputs.version }}
+      run: |
+        if result=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .Manifest.Digest}}' 2>&1); then
+          digest="${result#\"}"
+          digest="${digest%\"}"
+          [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || exit 1
+          printf 'digest=%s\n' "$digest" >> "$GITHUB_OUTPUT"
+          echo "Reusing published image $IMAGE@$digest"
+        elif [[ "$result" == *"not found"* || "$result" == *"manifest unknown"* ]]; then
+          echo "No published version to reuse; building image"
+        else
+          printf '%s\n' "$result" >&2
+          exit 1
+        fi
+
     - name: Build and push image
       id: build
+      if: steps.existing.outputs.digest == ''
       uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
       with:
         context: ${{ inputs.context }}

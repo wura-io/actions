@@ -62,6 +62,22 @@ runs:
         version: ${{ inputs.trivy_version }}
         skip-setup-trivy: 'true'
 
+    - name: Select Trivy ignore file
+      id: ignores
+      shell: bash
+      env:
+        IGNORE_FILE: ${{ inputs.trivyignores }}
+      run: |
+        if [[ -z "$IGNORE_FILE" ]]; then exit 0; fi
+        if [[ -f "$IGNORE_FILE" ]]; then
+          printf 'path=%s\n' "$IGNORE_FILE" >> "$GITHUB_OUTPUT"
+        elif [[ "$IGNORE_FILE" != '.trivyignore.yaml' ]]; then
+          echo "Configured Trivy ignore file is missing: $IGNORE_FILE" >&2
+          exit 1
+        else
+          echo "No default Trivy ignore file; scanning without exceptions"
+        fi
+
     - name: Scan image vulnerabilities
       id: scan
       uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
@@ -71,7 +87,7 @@ runs:
         scanners: vuln
         severity: ${{ inputs.severity }}
         ignore-unfixed: ${{ inputs.ignore_unfixed }}
-        trivyignores: ${{ inputs.trivyignores }}
+        trivyignores: ${{ steps.ignores.outputs.path }}
         exit-code: ${{ inputs.fail_on_findings == 'true' && '1' || '0' }}
         format: table
         version: ${{ inputs.trivy_version }}
