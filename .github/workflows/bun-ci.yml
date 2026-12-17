@@ -37,6 +37,9 @@ jobs:
           persist-credentials: false
       - uses: wura-io/actions/bun/setup@main
       - uses: wura-io/actions/javascript/knip@main
+      - name: Configure macOS Testcontainers socket
+        if: runner.os == 'macOS'
+        run: echo "TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock" >> "$GITHUB_ENV"
       - uses: wura-io/actions/bun/run@main
         with:
           script: ${{ inputs.quality_script }}
@@ -58,6 +61,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: wura-io/actions/bun/setup@main
+      - name: Configure macOS Testcontainers socket
+        if: runner.os == 'macOS'
+        run: echo "TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock" >> "$GITHUB_ENV"
       - if: matrix.suite == 'image'
         id: buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
@@ -69,7 +75,6 @@ jobs:
       - uses: wura-io/actions/bun/run@main
         env:
           BUILDX_BUILDER: ${{ steps.buildx.outputs.name }}
-          TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE: ${{ runner.os == 'macOS' && '/var/run/docker.sock' || '' }}
         with:
           script: test:${{ matrix.suite }}
           artifact_name: test-${{ matrix.suite }}

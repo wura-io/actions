@@ -57,6 +57,10 @@ jobs:
 The workflow runs `quality_script` (default `quality`) first, plus `knip`
 when `knip.json` exists. Omit `docker_suites` for quality only, or supply
 distinct suffixes to run `test:<suffix>` in parallel after quality passes.
+On macOS, both quality and Docker suite jobs expose the Docker VM socket to
+Testcontainers' resource reaper. This also supports quality scripts that run
+integration tests with disposable containers; the caller still configures
+`DOCKER_HOST` for its runner.
 `image` also runs Hadolint and validates Compose, and runs Dive efficiency
 analysis when `docker_image` is set.
 

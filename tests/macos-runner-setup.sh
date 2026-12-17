@@ -3,7 +3,18 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 ruby -ryaml - <<'RUBY'
-ci = YAML.load_file(".github/workflows/bun-ci.yml").fetch("jobs").fetch("docker")
+jobs = YAML.load_file(".github/workflows/bun-ci.yml").fetch("jobs")
+["quality", "docker"].each do |name|
+  steps = jobs.fetch(name).fetch("steps")
+  socket = steps.index { |step|
+    step["if"] == "runner.os == 'macOS'" &&
+      step.fetch("run", "").include?("TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock")
+  }
+  test = steps.index { |step| step["uses"] == "wura-io/actions/bun/run@main" }
+  abort "Colima #{name} tests need the VM socket for Ryuk" unless socket && test && socket < test
+end
+
+ci = jobs.fetch("docker")
 steps = ci.fetch("steps")
 setup = steps.index { |step| step["uses"] == "wura-io/actions/bun/setup@main" }
 validate = steps.index { |step| step["uses"] == "wura-io/actions/docker/validate@main" }
@@ -14,8 +25,6 @@ abort "image suite needs a BuildKit builder with images in the daemon" unless
   builder && builder["if"] == "matrix.suite == 'image'" && builder.fetch("with").fetch("driver") == "docker"
 
 test_step = steps.find { |step| step["uses"] == "wura-io/actions/bun/run@main" }
-abort "Colima must expose the daemon socket to Ryuk" unless
-  test_step.fetch("env", {}).fetch("TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE", "").include?("/var/run/docker.sock")
 abort "docker build must use the provisioned builder" unless
   test_step.fetch("env").fetch("BUILDX_BUILDER", "").include?("steps.buildx.outputs.name")
 
