@@ -7,6 +7,10 @@ on:
         description: 'JSON runner label or array of self-hosted labels (e.g. ["self-hosted","macOS","ARM64"]).'
         type: string
         default: '"ubuntu-latest"'
+      github_packages:
+        description: Use the caller's GITHUB_TOKEN for Bun installs and test:image on trusted code.
+        type: boolean
+        default: false
       quality_script:
         description: Docker-free package script to run before Docker suites.
         type: string
@@ -24,11 +28,17 @@ on:
         type: boolean
         default: false
 
-permissions:
-  contents: read
-
+# Inherit the caller's permissions: requiring packages:read would reject contents-only callers.
 jobs:
   quality:
+    if: >-
+      inputs.github_packages == false || (
+        github.actor != 'dependabot[bot]' && (
+          github.event_name == 'push' || github.event_name == 'workflow_dispatch' ||
+          (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+          && github.event.pull_request.user.login != 'dependabot[bot]')
+        )
+      )
     runs-on: ${{ fromJSON(inputs.runner) }}
     timeout-minutes: 15
     steps:
@@ -36,6 +46,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: wura-io/actions/bun/setup@main
+        with:
+          github_packages: ${{ inputs.github_packages }}
       - uses: wura-io/actions/javascript/knip@main
       - name: Configure macOS Testcontainers socket
         if: runner.os == 'macOS'
@@ -61,6 +73,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: wura-io/actions/bun/setup@main
+        with:
+          github_packages: ${{ inputs.github_packages }}
       - name: Configure macOS Testcontainers socket
         if: runner.os == 'macOS'
         run: echo "TESTCONTAINERS_DOCKER_SOCKET_OVERRIDE=/var/run/docker.sock" >> "$GITHUB_ENV"
@@ -77,6 +91,7 @@ jobs:
           BUILDX_BUILDER: ${{ steps.buildx.outputs.name }}
         with:
           script: test:${{ matrix.suite }}
+          github_packages: ${{ inputs.github_packages && matrix.suite == 'image' }}
           artifact_name: test-${{ matrix.suite }}
           require_vitest_results: ${{ inputs.require_vitest_results }}
       - if: matrix.suite == 'image' && inputs.docker_image != ''

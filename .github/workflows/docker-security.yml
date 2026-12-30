@@ -7,6 +7,10 @@ on:
         description: 'JSON runner label or array of self-hosted labels.'
         type: string
         default: '"ubuntu-latest"'
+      github_packages:
+        description: Provide the caller's GITHUB_TOKEN as a BuildKit secret on trusted code.
+        type: boolean
+        default: false
       image_name:
         description: Local image tag to build and scan without publishing.
         type: string
@@ -48,12 +52,17 @@ on:
         type: string
         default: ''
 
-permissions:
-  contents: read
-  pull-requests: write
-
+# Only callers using private packages or PR comments need those permissions.
 jobs:
   scan:
+    if: >-
+      inputs.github_packages == false || (
+        github.actor != 'dependabot[bot]' && (
+          github.event_name == 'push' || github.event_name == 'workflow_dispatch' ||
+          (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository
+          && github.event.pull_request.user.login != 'dependabot[bot]')
+        )
+      )
     runs-on: ${{ fromJSON(inputs.runner) }}
     timeout-minutes: 20
     steps:
@@ -69,7 +78,10 @@ jobs:
           version: v0.39.1
           driver: docker
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        env:
+          NODE_AUTH_TOKEN: ${{ inputs.github_packages && github.token || '' }}
         with:
+          secret-envs: ${{ inputs.github_packages && 'NODE_AUTH_TOKEN=NODE_AUTH_TOKEN' || '' }}
           context: ${{ inputs.context }}
           file: ${{ inputs.file }}
           load: true
@@ -102,6 +114,7 @@ jobs:
     timeout-minutes: 5
     if: >-
       always()
+      && needs.scan.result != 'skipped'
       && inputs.comment_on_pr == 'true'
       && (github.event_name == 'pull_request' || github.event_name == 'pull_request_target' || inputs.pr_number != '')
     steps:

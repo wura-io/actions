@@ -41,6 +41,7 @@ Pin `packageManager` to `bun@x.y.z` and declare the same Bun version in
 `mise.toml`. Each job checks out the caller, installs tools via mise, installs
 dependencies with `--frozen-lockfile`
 and uploads the script log even on failure. Keep credentials out of test output.
+For private dependencies, see [GitHub Packages](#github-packages).
 
 ```yaml
 on: pull_request
@@ -76,8 +77,8 @@ with Trivy before any registry push. The scan retains a CycloneDX SBOM and
 Trivy SARIF as CI artifacts, then fails on fixable HIGH/CRITICAL findings by
 default. On PRs, it posts or updates a separate sticky comment with the
 matching CVEs and packages even when the scan fails. The caller needs
-`contents: read` and `pull-requests: write`, but not `packages: write`;
-set `comment_on_pr: 'false'` to disable the comment.
+`contents: read` and, for comments, `pull-requests: write`, but not
+`packages: write`. Set `comment_on_pr: 'false'` to disable the comment.
 
 ```yaml
 jobs:
@@ -128,6 +129,108 @@ jobs:
   release:
     uses: wura-io/actions/.github/workflows/release-docker.yml@main
 ```
+
+### GitHub Packages
+
+`github_packages` defaults to `false` in Bun CI, Docker Security and Docker
+Release. Public projects need no changes. Merge the shared changes into `main`
+before enabling this input: reusable workflows also load internal actions at
+`@main`. No PAT, `secrets: inherit` or caller-defined `NODE_AUTH_TOKEN` is needed.
+
+1. For **each** private npm package, open **Package settings → Manage Actions
+   access → Add repository**. Grant **Read** to the **consumer repository**,
+   not `wura-io/actions`. The job's `GITHUB_TOKEN` belongs to the caller.
+   Sharing an organization or having local developer access does not grant
+   another private repository access. Check inherited access and organization
+   policies if you cannot grant it. See [GitHub's npm registry permissions](https://docs.github.com/en/packages/working-with-a-github-packages-registry/working-with-the-npm-registry#authenticating-to-github-packages).
+2. Set permissions explicitly on the calling jobs. Bun CI and Docker Security
+   inherit them: a static `packages: read` requirement would reject existing
+   callers with `packages: none`. A [reusable workflow cannot elevate the
+   caller's permissions](https://docs.github.com/en/actions/reference/workflows-and-actions/reusing-workflow-configurations).
+   Avoid broad repository defaults. For example, on trusted pushes:
+
+```yaml
+on:
+  push:
+    branches: [main]
+jobs:
+  ci:
+    permissions:
+      contents: read
+      packages: read
+    uses: wura-io/actions/.github/workflows/bun-ci.yml@main
+    with:
+      github_packages: true
+      docker_suites: '["models", "e2e", "image"]'
+  docker_security:
+    permissions:
+      contents: read
+      packages: read
+    uses: wura-io/actions/.github/workflows/docker-security.yml@main
+    with:
+      github_packages: true
+      comment_on_pr: 'false'
+```
+
+For trusted PRs, keep `pull_request` and your existing gates. To retain sticky
+comments, omit `comment_on_pr: 'false'` and grant `pull-requests: write` to
+Docker Security only. This also gives its build token PR write access.
+For the separate **release** job on push to `main`, add `github_packages: true`
+under `with` in the release example. Keep `contents: write` and `packages: write`
+for publication. The build gets the same job permissions; GHCR login is
+unchanged. Never pass a publishing credential as a build argument.
+
+**Trust boundary:** only enable this for reviewed code, scripts, dependencies,
+Dockerfiles and isolated runners. The authenticated CI and scan jobs run on
+push, manual dispatch or a same-repository PR, excluding Dependabot. Fork PRs,
+`pull_request_target` and other events skip these jobs before runner assignment.
+Authenticated releases run only on pushes to `main`. A skipped job is **not**
+a successful validation. Gate untrusted changes separately in the caller;
+never run them on a privileged self-hosted runner or share its caches. Do not
+grant private package access to a repository where untrusted contributors can
+change workflows to read the token or download cached private code.
+
+Commit a [Bun-compatible `.npmrc`](https://bun.sh/docs/pm/npmrc) next to
+`package.json`, substituting your scope but leaving the variable literal:
+
+```ini
+@my-org:registry=https://npm.pkg.github.com
+//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}
+```
+
+Bun CI sets `NODE_AUTH_TOKEN` for each locked install, not for quality,
+models or E2E scripts. Only `test:image` also receives it for the build.
+The **consumer's script** must forward the environment variable by name:
+
+```sh
+docker build --secret id=NODE_AUTH_TOKEN,env=NODE_AUTH_TOKEN -t app:smoke .
+```
+
+Docker Security and Release forward the same ID via Buildx `secret-envs`.
+In every production and development install stage, copy only the placeholder
+configuration and use a [BuildKit secret mount](https://docs.docker.com/build/building/secrets/)
+(Dockerfile frontend 1.10 or newer):
+
+```dockerfile
+COPY package.json bun.lock .npmrc ./
+RUN --mount=type=secret,id=NODE_AUTH_TOKEN,env=NODE_AUTH_TOKEN,required=true \
+    --mount=type=cache,target=/root/.bun/install/cache \
+    bun install --frozen-lockfile --ignore-scripts
+```
+
+Do not use `ARG`, `ENV`, shell tracing, literal tokens, or copy credentials to
+files, caches or the runtime image. A mount does not protect against code that
+prints or saves its value. The image suite blocks artifact upload if it finds
+the raw token; this cannot detect transformed values.
+
+**Troubleshooting:** HTTP 401 usually means missing or invalid authentication.
+Check the opt-in, scope, token placeholder, and the script's `--secret` flag.
+An absent required mount fails before Bun runs. For HTTP 403, check the caller's
+`packages: read`, each package's Actions access and organization restrictions.
+Never print the token. Retest with a clean workspace, empty Bun cache and a
+fresh builder with `--no-cache`: changing a secret does not invalidate a layer
+or clear cache mounts. `bash tests/github-packages-smoke.sh` uses a local mock
+registry and synthetic token, not GitHub authorization.
 
 ### Code Review (`code-review`)
 

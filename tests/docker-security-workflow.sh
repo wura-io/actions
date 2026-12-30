@@ -4,9 +4,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 ruby -ryaml - <<'RUBY'
 security = YAML.load_file(".github/workflows/docker-security.yml")
-abort "security workflow must be reusable with scoped comment permissions" unless
+abort "security workflow must inherit caller permissions for optional packages and comments" unless
   security.fetch("on", security.fetch(true, {})).key?("workflow_call") &&
-  security.fetch("permissions") == { "contents" => "read", "pull-requests" => "write" }
+  !security.key?("permissions") && !security.dig("jobs", "scan").key?("permissions")
 steps = security.fetch("jobs").fetch("scan").fetch("steps")
 build = steps.find { |step| step["uses"]&.start_with?("docker/build-push-action@") }
 abort "scan must build locally without publishing" unless

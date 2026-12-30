@@ -7,6 +7,10 @@ on:
         description: 'JSON runner label or array of self-hosted labels (e.g. ["self-hosted","macOS","ARM64"]).'
         type: string
         default: '"ubuntu-latest"'
+      github_packages:
+        description: Provide the caller's GITHUB_TOKEN as a BuildKit secret on pushes to main.
+        type: boolean
+        default: false
       image_name:
         description: Image name under ghcr.io (defaults to owner/repo).
         type: string
@@ -72,6 +76,9 @@ permissions:
 
 jobs:
   release:
+    if: >-
+      inputs.github_packages == false || (github.event_name == 'push' && github.ref == 'refs/heads/main'
+      && github.actor != 'dependabot[bot]')
     runs-on: ${{ fromJSON(inputs.runner) }}
     timeout-minutes: 25
     outputs:
@@ -97,6 +104,7 @@ jobs:
         if: steps.gh_release.outputs.created == 'true'
         uses: wura-io/actions/docker/release@main
         with:
+          github_packages: ${{ inputs.github_packages }}
           image_name: ${{ inputs.image_name }}
           context: ${{ inputs.context }}
           file: ${{ inputs.file }}
