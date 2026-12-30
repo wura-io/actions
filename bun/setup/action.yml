@@ -1,6 +1,11 @@
 name: Wura.io Bun setup
 description: Install the caller's tools with mise, then install locked Bun dependencies.
 
+inputs:
+  github_packages:
+    description: Authenticate the locked install with the job token.
+    default: 'false'
+
 runs:
   using: composite
   steps:
@@ -9,8 +14,14 @@ runs:
         version: '2026.12.10'
         cache: false
 
-    - name: Verify Bun and install locked dependencies
+    - name: Verify Bun
       shell: bash
+      run: mise exec -- bun -e 'if (require("./package.json").packageManager !== `bun@${Bun.version}`) process.exit(1)'
+
+    - name: Install locked dependencies
+      shell: bash
+      env:
+        NODE_AUTH_TOKEN: ${{ inputs.github_packages == 'true' && github.token || '' }}
       run: |
-        mise exec -- bun -e 'if (require("./package.json").packageManager !== `bun@${Bun.version}`) process.exit(1)'
+        if [[ -z "$NODE_AUTH_TOKEN" ]]; then unset NODE_AUTH_TOKEN; fi
         mise exec -- bun install --frozen-lockfile

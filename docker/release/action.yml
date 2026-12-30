@@ -30,6 +30,9 @@ inputs:
     description: Token with packages:write permission for ghcr.io.
     required: false
     default: ${{ github.token }}
+  github_packages:
+    description: Mount the job token for GitHub Packages, independently of GHCR login.
+    default: 'false'
 
 outputs:
   image:
@@ -100,7 +103,10 @@ runs:
       id: build
       if: steps.existing.outputs.digest == ''
       uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+      env:
+        NODE_AUTH_TOKEN: ${{ inputs.github_packages == 'true' && github.token || '' }}
       with:
+        secret-envs: ${{ inputs.github_packages == 'true' && 'NODE_AUTH_TOKEN=NODE_AUTH_TOKEN' || '' }}
         context: ${{ inputs.context }}
         file: ${{ inputs.file }}
         platforms: ${{ inputs.platforms }}

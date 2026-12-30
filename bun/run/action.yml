@@ -11,6 +11,9 @@ inputs:
   require_vitest_results:
     description: Require a Vitest JSON report at WURA_TEST_REPORT with executed tests.
     default: 'false'
+  github_packages:
+    description: Let test:image forward the job token to BuildKit.
+    default: 'false'
 
 runs:
   using: composite
@@ -20,12 +23,14 @@ runs:
       shell: bash
       env:
         SCRIPT: ${{ inputs.script }}
+        NODE_AUTH_TOKEN: ${{ inputs.github_packages == 'true' && inputs.script == 'test:image' && github.token || '' }}
         WURA_TEST_REPORT: ${{ runner.temp }}/wura-ci/tests.json
         REQUIRE_RESULTS: ${{ inputs.require_vitest_results }}
       run: |
         mkdir "$RUNNER_TEMP/wura-ci"
         [[ "$SCRIPT" =~ ^[a-zA-Z0-9][a-zA-Z0-9:_-]*$ ]]
         mise exec -- bun -e 'if (typeof require("./package.json").scripts?.[Bun.env.SCRIPT] !== "string") process.exit(1)'
+        if [[ -z "$NODE_AUTH_TOKEN" ]]; then unset NODE_AUTH_TOKEN; fi
         mise exec -- bun run "$SCRIPT" 2>&1 | tee "$RUNNER_TEMP/wura-ci/run.log"
         if [[ "$REQUIRE_RESULTS" == true ]]; then
           mise exec -- bun -e 'const count = (await Bun.file(Bun.env.WURA_TEST_REPORT).json()).numPassedTests; if (typeof count !== "number" || count < 1) process.exit(1)' >/dev/null || {
@@ -34,8 +39,25 @@ runs:
           }
         fi
 
+    # Runner log masking does not apply to tee output or Vitest reports.
+    - name: Check image artifacts for credentials
+      id: check
+      if: always() && inputs.github_packages == 'true' && inputs.script == 'test:image'
+      shell: bash
+      env:
+        NODE_AUTH_TOKEN: ${{ github.token }}
+      run: |
+        status=0
+        LC_ALL=C grep -rFq -f <(printf '%s\n' "$NODE_AUTH_TOKEN") "$RUNNER_TEMP/wura-ci" || status=$?
+        if [[ "$status" != 1 ]]; then
+          echo "::error::Cannot safely upload image test results"
+          exit 1
+        fi
+
     - name: Publish results
-      if: always() && steps.run.outcome != 'skipped'
+      if: >-
+        always() && steps.run.outcome != 'skipped' &&
+        (inputs.github_packages != 'true' || steps.check.outcome == 'success')
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: ${{ inputs.artifact_name }}

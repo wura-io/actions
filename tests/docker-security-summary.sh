@@ -45,9 +45,11 @@ abort "scan must allow summary and comment before enforcement" unless scan["cont
 abort "scan must still fail the job after publishing its summary" unless
   steps[-1]["name"] == "Enforce Docker Security result"
 workflow = YAML.load_file(".github/workflows/docker-security.yml")
-abort "caller must be able to grant PR comment permission" unless
-  workflow.fetch("permissions").fetch("pull-requests") == "write"
 comment = workflow.fetch("jobs").fetch("pr-comment")
+abort "only callers enabling comments should need PR write permission" unless
+  !workflow.key?("permissions") && !comment.key?("permissions") &&
+  comment.fetch("if").include?("inputs.comment_on_pr == 'true'") &&
+  comment.fetch("if").include?("needs.scan.result != 'skipped'")
 abort "failed scans must still produce a sticky PR comment" unless
   comment.fetch("needs") == "scan" &&
   comment.fetch("if").include?("always()") &&
